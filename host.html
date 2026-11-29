@@ -7,7 +7,7 @@
   <title>Host · Family Fibs</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <main class="wrap wide">
@@ -38,21 +38,17 @@
       </form>
     </section>
 
-    <div class="host-grid" id="game" hidden>
+    <div class="host-grid solo" id="game" hidden>
       <section class="panel" id="main"></section>
-      <aside class="panel" id="side">
-        <div class="clock ring" data-clock hidden><span class="clock-num"></span></div>
-        <div id="board"></div>
-      </aside>
     </div>
   </main>
   <div class="toast" id="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="config.js?v=3"></script>
-  <script src="common.js?v=3"></script>
-  <script src="sound.js?v=3"></script>
+  <script src="config.js?v=6"></script>
+  <script src="common.js?v=6"></script>
+  <script src="sound.js?v=6"></script>
   <script>
   (function () {
     "use strict";
@@ -149,9 +145,6 @@
       document.title = "Host · " + (g.title || "Family Fibs");
       $("codePill").textContent = g.code;
       $("endBtn").hidden = stage === "lobby" || stage === "done";
-      const solo = stage === "lobby" || stage === "done";
-      $("game").classList.toggle("solo", solo);
-      $("side").hidden = solo;
 
       S.setMode(stage === "lobby" || (stage === "done" && finaleDone) ? "lobby" : stage === "write" || stage === "vote" ? "game" : "off");
       S.duck(!!g.clock);
@@ -167,7 +160,7 @@
 
     function buildMain(s) {
       const g = s.game, stage = g.stage, main = $("main");
-      revealTimers.forEach(clearTimeout); revealTimers = [];
+      revealTimers.forEach((t) => (t && t.stop ? t.stop() : clearTimeout(t))); revealTimers = [];
       if (show && stage !== "done") { show.stop(); show = null; }
 
       if (stage === "lobby") {
@@ -197,18 +190,38 @@
           $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
         } catch (e) { $("qr").remove(); }
         $("editForm").addEventListener("submit", saveQuestions);
-      } else if (stage === "write") {
-        main.innerHTML = F.questionHead(s) + '<div class="cue">✍️ Write a fake answer on your phone</div>' + controls();
-      } else if (stage === "vote") {
-        main.innerHTML = F.questionHead(s) + F.tiles(s.choices) + controls();
+      } else if (stage === "write" || stage === "vote") {
+        // One centred layout: label, question, (subtitle or countdown), answers, who's in.
+        const writing = stage === "write";
+        main.innerHTML = `<div class="round ${stage}">
+            <div class="eyebrow">Question ${g.number} of ${g.total} <span class="dot">·</span> ${writing ? "Write" : "Vote"}</div>
+            <h2 class="round-q">${esc(s.question.prompt)}</h2>
+            <p class="round-sub" id="roundSub">${writing ? "Write a fake answer that sounds true" : "Which one is the real answer?"}</p>
+            <div class="clock ring" data-clock hidden><span class="clock-num"></span></div>
+            ${writing ? "" : F.tiles(s.choices)}
+            <div class="progress">
+              <div class="progress-head"><span id="progLabel"></span></div>
+              <div class="progress-bar"><i id="progBar"></i></div>
+              <div class="tchips" id="tchips"></div>
+            </div>
+          </div>` + controls();
       } else if (stage === "reveal") {
+        // First the answers are revealed, then the big standings board takes over.
         const { step, total } = F.revealTiming(s.reveal.length);
-        main.innerHTML = F.questionHead(s) + F.revealList(s) + controls("after").replace('class="row', `style="--d:${total.toFixed(2)}s" class="row`);
+        main.innerHTML = `<div id="answersView">${F.questionHead(s) + F.revealList(s)}</div>
+          <div id="standView" hidden><h2 class="stand-title">Standings <span class="muted">after ${g.number} of ${g.total}</span></h2><div id="stand"></div></div>
+          <div class="row controls after" style="--d:${total.toFixed(2)}s;justify-content:space-between">
+            <button type="button" class="link" data-act="toggleView" id="toggleView" hidden>See answers</button><span></span>
+            <button class="btn primary xl" data-act="next" id="nextBtn"></button></div>`;
         s.reveal.forEach((c, i) => {
           revealTimers.push(setTimeout(() => S.pop(), i * step * 1000));
           revealTimers.push(setTimeout(() => (c.truth ? S.ding() : S.stamp()), (i * step + 1.2) * 1000));
         });
-        $("board").innerHTML = '<div class="side-title">Scores</div>' + F.scoreboard(s, { delay: total + 0.4 });
+        revealTimers.push(setTimeout(() => {
+          showView("stand");
+          const stop = F.standings($("stand"), s, { big: true, sound: S, start: 0.4 });
+          revealTimers.push({ stop });
+        }, (total + 1.8) * 1000));
       } else if (stage === "done") {
         if (show) show.stop();
         finaleDone = false;
@@ -240,26 +253,39 @@
       }
 
       if (stage === "write" || stage === "vote") {
-        // Pop each team's icon the moment it's in.
+        // Each team's tag fills in (with a pop) the moment it's in.
         const doneKey = (t) => s.question.id + stage + t.id;
         const newlyIn = new Set(s.teams.filter((t) => t.done && seenDone && !seenDone.has(doneKey(t))).map((t) => t.id));
         seenDone = new Set(s.teams.filter((t) => t.done).map(doneKey));
         if (newlyIn.size) S.pop();
-        const done = s.teams.filter((t) => t.done).length;
+        const done = s.teams.filter((t) => t.done).length, n = s.teams.length;
         const sorted = s.teams.slice().sort((a, b) => a.name.localeCompare(b.name));
-        $("board").innerHTML = `<div class="side-title">${done} / ${s.teams.length} in</div>
-          <div class="bubbles small">${F.teamBubbles(sorted, { status: true, fresh: newlyIn })}</div>`;
+        $("progLabel").textContent = done === n ? `All ${n} teams in` : `${done} of ${n} teams ${stage === "write" ? "have answered" : "have voted"}`;
+        $("progBar").style.width = (n ? (done / n) * 100 : 0) + "%";
+        $("tchips").innerHTML = sorted.map((t) =>
+          `<span class="tchip ${t.done ? "in" : ""} ${newlyIn.has(t.id) ? "new" : ""}"><span class="ticon">${esc(t.icon)}</span>${esc(t.name)}</span>`).join("");
+        $("roundSub").hidden = !!g.clock;
       } else {
         seenDone = new Set();
       }
 
       const next = $("nextBtn");
       if (next) {
-        const label = stage === "write" ? (g.clock ? "Skip ⏭" : "Lock answers ⏱")
-          : stage === "vote" ? (g.clock ? "Skip ⏭" : "Lock votes ⏱")
-          : stage === "reveal" ? (g.number >= g.total ? "Final results 🏆" : "Next question →") : "";
+        const label = stage === "write" ? (g.clock ? "Skip countdown" : "Close answers")
+          : stage === "vote" ? (g.clock ? "Skip countdown" : "Close voting")
+          : stage === "reveal" ? (g.number >= g.total ? "Final results" : "Next question") : "";
         if (next.dataset.label !== label) { next.dataset.label = label; next.textContent = label; next.disabled = false; }
       }
+    }
+
+    // Reveal stage: flip between the answers and the standings.
+    function showView(which) {
+      $("answersView").hidden = which !== "answers";
+      $("standView").hidden = which !== "stand";
+      const t = $("toggleView");
+      t.hidden = false;
+      t.dataset.view = which;
+      t.textContent = which === "stand" ? "See answers" : "See standings";
     }
 
     async function saveQuestions(e) {
@@ -281,6 +307,7 @@
       if (act === "copyJoin") return copy(joinUrl(), "Join link copied");
       if (act === "hostLink") return copy(hostUrl(), "Host link copied. Keep it private!");
       if (act === "skip") return show && show.skip();
+      if (act === "toggleView") return showView(button.dataset.view === "stand" ? "answers" : "stand");
       if (act === "end" && !confirm("End the game now? Scores keep only the questions already revealed.")) return;
       if (button.dataset.remove && !confirm(`Remove ${button.dataset.name}?`)) return;
       button.disabled = true;

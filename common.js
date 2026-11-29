@@ -154,6 +154,74 @@ window.Fibs = (function () {
     return `<ol class="scores" style="--d:${o.delay || 0}s">${scoreRows(ranks(s.teams), { me: o.me, gains: true })}</ol>`;
   }
 
+  // ---------- standings between questions ----------
+  // Rows start in the old order with the old scores, then the round's points pop and count up,
+  // then the rows slide into the new order and show how many places each team moved.
+  // o: { big, me, start (seconds before it begins), sound }. Returns a stop function.
+  function standings(el, s, o) {
+    o = o || {};
+    const teams = s.teams, n = teams.length;
+    const before = (t) => t.score - t.gained;
+    const prev = teams.slice().sort((a, b) => before(b) - before(a) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    const rankMap = (list, score) => {
+      const m = new Map();
+      let rank = 0, last = null;
+      list.forEach((t, i) => { if (score(t) !== last) { rank = i + 1; last = score(t); } m.set(t.id, rank); });
+      return m;
+    };
+    const oldRank = rankMap(prev, before), newRank = rankMap(teams, (t) => t.score);
+    const oldIdx = new Map(prev.map((t, i) => [t.id, i])), newIdx = new Map(teams.map((t, i) => [t.id, i]));
+    const row = o.big ? (n <= 6 ? 88 : n <= 10 ? 66 : 48) : (n <= 8 ? 52 : 42);
+    const stepPx = row + (o.big ? 12 : 6);
+    const y = (i) => `translateY(${i * stepPx}px)`;
+
+    el.innerHTML = `<div class="standings ${o.big ? "big" : ""}" style="--row:${row}px;height:${n * stepPx}px">` + teams.map((t) =>
+      `<div class="st-row ${t.id === o.me ? "me" : ""}" data-id="${esc(t.id)}" style="transform:${y(oldIdx.get(t.id))}">
+        <span class="rank">${oldRank.get(t.id)}</span><span class="ticon">${esc(t.icon)}</span>
+        <span class="name">${esc(t.name)}</span><span class="move"></span>
+        ${t.gained ? `<span class="gain">+${t.gained}</span>` : ""}<span class="score">${before(t)}</span>
+      </div>`).join("") + "</div>";
+
+    const rows = new Map([...el.querySelectorAll(".st-row")].map((r) => [r.dataset.id, r]));
+    const timers = [];
+    const later = (sec, fn) => timers.push(setTimeout(fn, sec * 1000));
+    const t0 = o.start || 0;
+    const anyGain = teams.some((t) => t.gained);
+
+    // 1. Points pop and the scores count up.
+    later(t0 + 0.9, () => {
+      if (anyGain && o.sound) o.sound.pop();
+      const startAt = performance.now();
+      teams.forEach((t) => { if (t.gained) rows.get(t.id).classList.add("gained"); });
+      (function count() {
+        const k = Math.min(1, (performance.now() - startAt) / 900);
+        teams.forEach((t) => { rows.get(t.id).querySelector(".score").textContent = Math.round(before(t) + t.gained * k); });
+        if (k < 1) requestAnimationFrame(count);
+      })();
+    });
+    // 2. Everyone slides into the new order (climbers on top while they pass).
+    later(t0 + 2.3, () => {
+      if (o.sound && teams.some((t) => oldIdx.get(t.id) !== newIdx.get(t.id))) o.sound.join();
+      teams.forEach((t) => {
+        const r = rows.get(t.id), moved = oldIdx.get(t.id) - newIdx.get(t.id);
+        r.style.zIndex = moved > 0 ? 3 : moved < 0 ? 1 : 2;
+        r.style.transform = y(newIdx.get(t.id));
+        r.querySelector(".rank").textContent = newRank.get(t.id);
+      });
+    });
+    // 3. Arrows for how far each team moved; the leader lights up.
+    later(t0 + 3.6, () => {
+      teams.forEach((t, i) => {
+        const r = rows.get(t.id), moved = oldRank.get(t.id) - newRank.get(t.id), m = r.querySelector(".move");
+        if (moved) { m.textContent = (moved > 0 ? "▲" : "▼") + Math.abs(moved); m.className = "move " + (moved > 0 ? "up" : "down"); }
+        r.classList.add("moved");
+        if (newRank.get(t.id) === 1 && teams[0].score > 0) r.classList.add("lead");
+      });
+      if (o.sound && teams[0] && teams[0].score > 0) o.sound.ding();
+    });
+    return () => timers.forEach(clearTimeout);
+  }
+
   // Team icons. status: show who's in; remove: host × buttons; fresh: ids that just appeared (pop in).
   function teamBubbles(teams, o) {
     o = o || {};
@@ -266,6 +334,6 @@ window.Fibs = (function () {
 
   return {
     sb, $, esc, plural, rpc, store, recall, toast, watch, clock, ICONS,
-    questionHead, tiles, revealList, revealTiming, scoreboard, teamBubbles, ceremony, confetti
+    questionHead, tiles, revealList, revealTiming, scoreboard, standings, teamBubbles, ceremony, confetti
   };
 })();

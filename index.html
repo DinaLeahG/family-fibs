@@ -7,7 +7,7 @@
   <title>Family Fibs</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <main class="wrap">
@@ -19,13 +19,21 @@
     <div class="offline" id="offline" hidden>Reconnecting…</div>
 
     <section class="panel" id="joinCard" hidden>
-      <h1>Join the game</h1>
-      <form id="joinForm">
+      <!-- Step 1: code + team name -->
+      <form id="nameForm">
+        <div class="step">Step 1 of 2</div>
+        <h1>Join the game</h1>
         <label>Game code<input id="joinCode" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" required></label>
-        <label>Team name<input id="joinName" maxlength="30" autocomplete="off" placeholder="The Fibbers" required></label>
-        <div class="field"><span class="field-label">Pick your icon</span>
-          <div class="icon-grid" id="iconGrid" role="group" aria-label="Team icon"></div></div>
-        <div class="cta"><button class="btn primary xl block" type="submit">Join game</button></div>
+        <label>Team name<input id="joinName" maxlength="30" autocomplete="off" placeholder="The Fibbers" enterkeyhint="next" required></label>
+        <button class="submit" type="submit">Next</button>
+      </form>
+      <!-- Step 2: icon -->
+      <form id="joinForm" hidden>
+        <div class="step">Step 2 of 2</div>
+        <h1 id="joinHello">Pick your icon</h1>
+        <div class="icon-grid" id="iconGrid" role="group" aria-label="Team icon"></div>
+        <button class="submit" type="submit">Join game</button>
+        <button type="button" class="link" id="backBtn">Back</button>
       </form>
     </section>
 
@@ -39,8 +47,8 @@
   <div class="toast" id="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
-  <script src="config.js?v=3"></script>
-  <script src="common.js?v=3"></script>
+  <script src="config.js?v=6"></script>
+  <script src="common.js?v=6"></script>
   <script>
   (function () {
     "use strict";
@@ -50,7 +58,7 @@
     let code = (params.get("g") || "").toUpperCase();
     let team = code ? recall("fibs-team-" + code) : null;
     let live = null, mainKey = null, state = null, show = null;
-    let editing = false, editingQ = null, editingTeam = false, seenTeams = null;
+    let editing = false, editingQ = null, editingTeam = false, seenTeams = null, standStop = null;
     let pickedIcon = null, taken = new Set();
 
     // ---------- join ----------
@@ -91,10 +99,37 @@
       $("main").hidden = $("board").hidden = $("leave").hidden = true;
       $("meta").innerHTML = "";
       $("joinCode").value = code;
+      $("nameForm").hidden = false;
+      $("joinForm").hidden = true;
       lookup();
-      (code ? $("joinName") : $("joinCode")).focus();
       if (message) toast(message, "bad");
     }
+
+    // Step 1 → 2: check the code and name first, so problems show up right away.
+    $("nameForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const button = e.target.querySelector("button[type=submit]");
+      const c = $("joinCode").value.trim().toUpperCase();
+      const name = $("joinName").value.trim();
+      if (c.length !== 4) return toast("Enter the 4-letter game code", "bad");
+      if (!name) return toast("Enter a team name", "bad");
+      button.disabled = true;
+      try {
+        const s = await rpc("fib_state", { p_code: c, p_key: null });
+        if (!s) return toast("No game with that code", "bad");
+        if (s.game.stage === "done") return toast("This game has ended", "bad");
+        if (s.teams.some((t) => t.name.trim().toLowerCase() === name.toLowerCase())) return toast("That team name is taken. Pick another.", "bad");
+        taken = new Set(s.teams.map((t) => t.icon));
+        pickFree();
+        paintIcons();
+        $("joinHello").textContent = `Pick an icon for ${name}`;
+        $("nameForm").hidden = true;
+        $("joinForm").hidden = false;
+        window.scrollTo({ top: 0 });
+      } catch (err) { toast(err.message, "bad"); }
+      finally { button.disabled = false; }
+    });
+    $("backBtn").addEventListener("click", () => { $("joinForm").hidden = true; $("nameForm").hidden = false; });
 
     $("joinForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -169,8 +204,8 @@
         <form id="teamForm" data-icon="${esc(s.me.icon)}">
           <label>Team name<input id="teamName" maxlength="30" autocomplete="off" value="${esc(s.me.name)}" required></label>
           <div class="field"><span class="field-label">Icon</span><div class="icon-grid" id="teamIcons">${iconButtons(s.me.icon, others)}</div></div>
-          <div class="cta row"><button type="button" class="btn" data-act="cancelTeam">Cancel</button>
-            <button class="btn primary" type="submit" style="flex:1">Save</button></div>
+          <button class="submit" type="submit">Save team</button>
+          <button type="button" class="link" data-act="cancelTeam">Cancel</button>
         </form>`;
       $("teamIcons").addEventListener("click", (e) => {
         const b = e.target.closest("[data-icon]");
@@ -211,10 +246,9 @@
             <button type="button" class="link" data-act="edit">Change it</button></div>`;
         } else {
           main.innerHTML = F.questionHead(s) + `<form id="answerForm">
-            <input id="answerInput" maxlength="100" autocomplete="off" value="${esc(s.my_answer || "")}" placeholder="Your fake answer" aria-label="Your fake answer" required>
-            <button class="btn primary xl block" type="submit">Send</button></form>`;
+            <input id="answerInput" maxlength="100" autocomplete="off" value="${esc(s.my_answer || "")}" placeholder="Type your fake answer" aria-label="Your fake answer" enterkeyhint="send" required>
+            <button class="submit" type="submit">Submit answer</button></form>`;
           $("answerForm").addEventListener("submit", submitAnswer);
-          $("answerInput").focus();
         }
       } else if (stage === "vote") {
         main.innerHTML = F.questionHead(s) + F.tiles(s.choices, { buttons: true, picked: s.my_vote });
@@ -245,10 +279,16 @@
         board.innerHTML = `<div class="side-title">${done} / ${s.teams.length} in</div>
           <div class="bubbles small">${F.teamBubbles(s.teams, { status: true, me: s.me.id })}</div>`;
       } else if (stage === "reveal") {
-        const html = F.scoreboard(s, { me: s.me.id, delay: F.revealTiming(s.reveal.length).total + 0.6 });
-        if (board.dataset.key !== s.question.id) { board.dataset.key = s.question.id; board.innerHTML = html; }
+        // Standings: old order first, then teams slide into place once the reveal is done.
+        if (board.dataset.key !== s.question.id) {
+          board.dataset.key = s.question.id;
+          if (standStop) standStop();
+          board.innerHTML = '<div class="side-title">Standings</div><div id="phoneStand"></div>';
+          standStop = F.standings($("phoneStand"), s, { me: s.me.id, start: F.revealTiming(s.reveal.length).total + 2.2 });
+        }
         return;
       }
+      if (standStop) { standStop(); standStop = null; }
       board.dataset.key = "";
     }
 

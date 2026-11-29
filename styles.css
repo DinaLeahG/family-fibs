@@ -114,6 +114,21 @@ input.code { text-align: center; letter-spacing: .35em; font: 700 30px var(--dis
 .controls { margin-top: 24px; }
 .after { opacity: 0; animation: fade .4s ease var(--d, 0s) forwards; }
 
+/* The one big "submit" button on phone forms: solid colour, full width, always in the normal flow. */
+button.submit {
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; min-height: 58px; margin-top: 4px;
+  border: 0; border-radius: 16px; cursor: pointer; font: 700 20px var(--body); color: #fff;
+  background-color: #ff4f9a; box-shadow: 0 6px 20px rgba(255, 79, 154, .35);
+}
+button.submit:active { transform: scale(.98); }
+button.submit:disabled { opacity: .5; }
+.step { font-weight: 800; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+#joinCard form > .link, #main form > .link { justify-self: center; }
+/* iPhone Safari can fail to draw content inside blurred panels; phones get a plain panel instead. */
+@media (max-width: 700px) {
+  .panel { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(36, 23, 79, .92); padding: 18px; }
+}
+
 .field { display: grid; gap: 8px; }
 .field-label { font-weight: 700; font-size: 14px; color: var(--muted); }
 /* The main button stays pinned to the bottom of the screen while you scroll the form. */
@@ -265,6 +280,62 @@ button.tile:active { transform: scale(.98); }
 .qr { background: #fff; padding: 14px; border-radius: 20px; width: 230px; }
 .qr svg { display: block; width: 100%; height: auto; }
 .lobby-teams { min-height: 120px; display: grid; place-items: center; margin-bottom: 26px; }
+/* ---------- host question screens (write / vote) ---------- */
+.round { text-align: center; max-width: 1100px; margin: 0 auto; padding: 20px 0 0; }
+.round .eyebrow { color: var(--gold); }
+.round .eyebrow .dot { color: var(--muted); margin: 0 .35em; }
+.round-q {
+  font: 600 clamp(40px, 5vw, 76px)/1.12 var(--display); letter-spacing: -.01em;
+  max-width: 22ch; margin: 22px auto 18px; text-wrap: balance;
+}
+.round.vote .round-q { font-size: clamp(30px, 3.4vw, 50px); max-width: 30ch; margin-bottom: 12px; }
+.round-sub { font-size: clamp(18px, 1.8vw, 24px); color: var(--muted); margin: 0 0 8px; min-height: 1.4em; }
+.round .clock.ring { width: 210px; margin: 10px auto 6px; }
+.round .clock.ring .clock-num { font-size: 104px; }
+.round.vote .clock.ring { width: 150px; margin: 6px auto 18px; }
+.round.vote .clock.ring::before { inset: 12px; }
+.round.vote .clock.ring .clock-num { font-size: 72px; }
+.round .tiles { margin-top: 26px; text-align: left; }
+
+.progress { max-width: 860px; margin: 48px auto 0; }
+.progress-head { font-weight: 700; color: var(--muted); font-size: 16px; margin-bottom: 10px; letter-spacing: .02em; }
+.progress-bar { height: 6px; border-radius: 99px; background: var(--faint); overflow: hidden; }
+.progress-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--teal), var(--blue)); transition: width .5s ease; }
+.tchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+.tchip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 10px; border-radius: 99px;
+  font-weight: 700; font-size: 15px; color: var(--muted); border: 1px solid var(--line); background: transparent; transition: .3s;
+}
+.tchip .ticon { font-size: 18px; filter: grayscale(1); opacity: .5; transition: .3s; }
+.tchip.in { color: #fff; background: rgba(47, 224, 189, .14); border-color: rgba(47, 224, 189, .55); }
+.tchip.in .ticon { filter: none; opacity: 1; }
+.tchip.new { animation: pop .45s var(--bounce); }
+
+/* ---------- standings between questions ---------- */
+.stand-title { font: 700 clamp(30px, 4vw, 52px) var(--display); margin: 0 0 24px; }
+.stand-title .muted { font-size: .5em; font-weight: 600; margin-left: 10px; }
+.standings { position: relative; max-width: 980px; margin: 0 auto; }
+.st-row {
+  position: absolute; left: 0; right: 0; top: 0; height: var(--row);
+  display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  font-size: calc(var(--row) * .34); border-radius: 16px; background: var(--faint); border: 1px solid var(--line);
+  transition: transform 1.3s cubic-bezier(.55, 0, .25, 1.15), background .5s, border-color .5s, box-shadow .5s;
+}
+.standings.big .st-row { gap: 20px; padding: 0 28px; border-radius: 22px; font-size: calc(var(--row) * .36); }
+.st-row .rank { font: 700 1.1em var(--display); width: 1.6em; text-align: center; color: var(--muted); }
+.st-row .ticon { font-size: 1.45em; line-height: 1; }
+.st-row .name { flex: 1; min-width: 0; font: 600 1em var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-row .move { font-weight: 800; font-size: .75em; opacity: 0; transition: opacity .4s; }
+.st-row .move.up { color: var(--teal); }
+.st-row .move.down { color: var(--red); }
+.st-row.moved .move { opacity: 1; }
+.st-row .gain { font: 700 .85em var(--display); color: var(--dark); background: var(--teal); border-radius: 99px; padding: .1em .6em; opacity: 0; transform: scale(.4); transition: opacity .3s, transform .45s var(--bounce); }
+.st-row.gained .gain { opacity: 1; transform: none; }
+.st-row .score { font: 700 1.3em var(--display); min-width: 2.4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.st-row.lead { background: rgba(255, 200, 61, .16); border-color: var(--gold); box-shadow: 0 0 30px rgba(255, 200, 61, .25); }
+.st-row.lead .rank { color: var(--gold); }
+.st-row.me { outline: 2px solid var(--gold); outline-offset: -2px; }
+
 details.questions { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
 details.questions summary { cursor: pointer; color: var(--muted); font-weight: 700; }
 details.questions form { margin-top: 14px; }
