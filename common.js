@@ -240,12 +240,14 @@ window.Fibs = (function () {
       const m = Math.max(0, ...t.map((x) => x[field] || 0));
       return m ? { who: t.filter((x) => x[field] === m), n: m } : null;
     }
-    const fell = best("fell"), correct = best("correct"), fooled = best("fooled");
-    if (fell) out.push({ emoji: "🎣", title: "Hook, Line & Sinker", who: fell.who, detail: `Fell for ${plural(fell.n, "fib")}` });
-    if (correct) out.push({ emoji: "🔍", title: "Truth Detective", who: correct.who, detail: `Found the truth ${plural(correct.n, "time")}` });
-    if (fooled) out.push({ emoji: "🎭", title: "Master Fibber", who: fooled.who, detail: `Fooled the room ${plural(fooled.n, "time")}` });
-    if (s.best_fib) out.push({ emoji: "🏅", title: "Fib of the Night", who: [{ name: s.best_fib.team, icon: s.best_fib.icon }],
-                               quote: s.best_fib.text, detail: plural(s.best_fib.votes, "vote") });
+    // Two awards: the team that picked the truth most, and the team whose fibs got picked most.
+    const correct = best("correct"), fooled = best("fooled");
+    if (correct) out.push({ emoji: "🔍", title: "Truth Detective", who: correct.who, detail: `Picked the truth ${plural(correct.n, "time")}` });
+    if (fooled) {
+      // Quote their best fib if it was the night's most-picked one.
+      const bf = s.best_fib, quote = bf && fooled.who.some((w) => w.name === bf.team) ? bf.text : null;
+      out.push({ emoji: "🎭", title: "Fib of the Night", who: fooled.who, quote, detail: `Their fibs were picked ${plural(fooled.n, "time")}` });
+    }
     return out;
   }
   const whoText = (who) => who.map((w) => `${esc(w.icon)} ${esc(w.name)}`).join(" &amp; ");

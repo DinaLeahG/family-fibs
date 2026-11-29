@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
   <main class="wrap wide">
@@ -47,9 +47,9 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="config.js?v=9"></script>
-  <script src="common.js?v=9"></script>
-  <script src="sound.js?v=9"></script>
+  <script src="config.js?v=12"></script>
+  <script src="common.js?v=12"></script>
+  <script src="sound.js?v=12"></script>
   <script>
   (function () {
     "use strict";
@@ -64,6 +64,8 @@
     let live = null, mainKey = null, state = null, show = null, finaleDone = false;
     let seenTeams = null, seenDone = null, revealTimers = [];
 
+    const STAND_GAP = 1.2;   // seconds after the last reveal card before the standings take over
+    const STAND_ANIM = 4.4;  // how long the standings animation runs (points, slide, arrows)
     const joinUrl = () => new URL("index.html?g=" + code, location.href).toString();
     const joinShort = () => new URL(".", location.href).toString().replace(/^https?:\/\//, "").replace(/\/$/, "");
     const hostUrl = () => new URL("host.html?g=" + code + "#k=" + key, location.href).toString();
@@ -176,21 +178,16 @@
           </div>
           <div class="lobby-teams"><div class="bubbles" id="bubbles"></div></div>
           <div class="row center"><button class="btn gold xl" data-act="next" id="startBtn">Start game</button></div>
-          <details class="questions">
-            <summary id="qSummary"></summary>
-            <form id="editForm">
-              <input id="editTitle" maxlength="80" value="${esc(g.title)}" placeholder="Game name (optional)" aria-label="Game name">
-              <textarea id="editQuestions" aria-label="Questions">${esc(questionsText(s.questions))}</textarea>
-              <div class="row end"><button class="btn" type="submit">Save questions</button></div>
-            </form>
-          </details>`;
+          <div class="questions">
+            <button type="button" class="link" data-act="editQs" id="qSummary"></button>
+            <div id="qEditor" hidden></div>
+          </div>`;
         try {
           const qr = window.qrcode(0, "M");
           qr.addData(joinUrl());
           qr.make();
           $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
         } catch (e) { $("qr").remove(); }
-        $("editForm").addEventListener("submit", saveQuestions);
       } else if (stage === "write" || stage === "vote") {
         // One centred layout: label, question, (subtitle or countdown), answers, who's in.
         const writing = stage === "write";
@@ -211,18 +208,20 @@
         const { step, total } = F.revealTiming(s.reveal.length);
         main.innerHTML = `<div id="answersView">${F.questionHead(s) + F.revealList(s)}</div>
           <div id="standView" hidden><h2 class="stand-title">Standings <span class="muted">after ${g.number} of ${g.total}</span></h2><div id="stand"></div></div>
-          <div class="row controls after" style="--d:${total.toFixed(2)}s;justify-content:space-between">
+          <div class="row controls after" style="--d:${(total + STAND_GAP + STAND_ANIM).toFixed(2)}s;justify-content:space-between">
             <button type="button" class="link" data-act="toggleView" id="toggleView" hidden>See answers</button><span></span>
             <button class="btn primary xl" data-act="next" id="nextBtn"></button></div>`;
         s.reveal.forEach((c, i) => {
           revealTimers.push(setTimeout(() => S.pop(), i * step * 1000));
           revealTimers.push(setTimeout(() => (c.truth ? S.ding() : S.stamp()), (i * step + 1.2) * 1000));
         });
+        // The Next button only appears once the teams have finished moving, so the board can't be skipped by accident.
         revealTimers.push(setTimeout(() => {
           showView("stand");
+          window.scrollTo({ top: 0, behavior: "smooth" });
           const stop = F.standings($("stand"), s, { big: true, sound: S, start: 0.4 });
           revealTimers.push({ stop });
-        }, (total + 1.8) * 1000));
+        }, (total + STAND_GAP) * 1000));
       } else if (stage === "done") {
         if (show) show.stop();
         finaleDone = false;
@@ -250,7 +249,8 @@
         const startBtn = $("startBtn");
         startBtn.disabled = s.teams.length < 2;
         startBtn.textContent = s.teams.length < 2 ? "Need 2 teams" : "Start game";
-        $("qSummary").textContent = `Edit questions (${s.questions.length})`;
+        $("qSummary").textContent = `${F.plural(s.questions.length, "question")} ready · Edit`;
+        $("qSummary").hidden = !$("qEditor").hidden;
       }
 
       if (stage === "write" || stage === "vote") {
@@ -289,6 +289,27 @@
       t.textContent = which === "stand" ? "See answers" : "See standings";
     }
 
+    // The big screen is on show, so the question list (with every real answer) is only put on the page
+    // after the host confirms, and is removed again as soon as they save or hide it.
+    function openEditor() {
+      if (!confirm("This shows every question AND its real answer on screen.\n\nMake sure nobody can see the screen, then press OK.")) return;
+      const g = state.game;
+      $("qEditor").innerHTML = `<form id="editForm">
+          <input id="editTitle" maxlength="80" value="${esc(g.title)}" placeholder="Game name (optional)" aria-label="Game name">
+          <textarea id="editQuestions" aria-label="Questions">${esc(questionsText(state.questions))}</textarea>
+          <div class="row end"><button type="button" class="btn" data-act="hideQs">Hide</button>
+            <button class="btn primary" type="submit">Save questions</button></div>
+        </form>`;
+      $("editForm").addEventListener("submit", saveQuestions);
+      $("qEditor").hidden = false;
+      $("qSummary").hidden = true;
+    }
+    function closeEditor() {
+      $("qEditor").innerHTML = "";
+      $("qEditor").hidden = true;
+      $("qSummary").hidden = false;
+    }
+
     async function saveQuestions(e) {
       e.preventDefault();
       let questions;
@@ -296,6 +317,7 @@
       try {
         await rpc("fib_set_questions", { p_code: code, p_key: key, p_title: $("editTitle").value, p_questions: questions });
         toast("Questions saved");
+        closeEditor();
         live.poke();
       } catch (err) { toast(err.message, "bad"); }
     }
@@ -308,6 +330,8 @@
       if (act === "copyJoin") return copy(joinUrl(), "Join link copied");
       if (act === "hostLink") return copy(hostUrl(), "Host link copied. Keep it private!");
       if (act === "skip") return show && show.skip();
+      if (act === "editQs") return openEditor();
+      if (act === "hideQs") return closeEditor();
       if (act === "toggleView") return showView(button.dataset.view === "stand" ? "answers" : "stand");
       if (act === "end" && !confirm("End the game now? Scores keep only the questions already revealed.")) return;
       if (button.dataset.remove && !confirm(`Remove ${button.dataset.name}?`)) return;

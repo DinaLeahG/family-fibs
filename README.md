@@ -9,9 +9,9 @@ A family bluffing game for the party: teams write fake answers to questions abou
 3. Teams pick the answer they think is real (the same lettered tiles show on the big screen). Votes close with the same countdown.
 4. The reveal: each fake gets stamped with who wrote it and who fell for it, then the truth.
 
-**Points:** 5 for finding the truth, 3 for every team your fib fools.
+**Points:** 10 for every team your fib fools (the point of the game!), 5 for finding the truth.
 
-At the end, an awards ceremony (Hook, Line & Sinker · Truth Detective · Master Fibber · Fib of the Night) and a podium.
+At the end, two awards (Truth Detective: most truths picked · Fib of the Night: most fibs picked by others) and a podium.
 
 Music and sound effects play on the host screen only (toggle in the header). They are generated in the browser, so there are no audio files.
 

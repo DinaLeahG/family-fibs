@@ -336,9 +336,8 @@ button.tile:active { transform: scale(.98); }
 .st-row.lead .rank { color: var(--gold); }
 .st-row.me { outline: 2px solid var(--gold); outline-offset: -2px; }
 
-details.questions { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
-details.questions summary { cursor: pointer; color: var(--muted); font-weight: 700; }
-details.questions form { margin-top: 14px; }
+.questions { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; text-align: center; }
+.questions form { margin-top: 10px; text-align: left; }
 .create { max-width: 720px; width: 100%; margin: 0 auto; }
 
 /* ---------- ceremony ---------- */
