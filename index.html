@@ -7,7 +7,7 @@
   <title>Family Fibs</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
   <main class="wrap">
@@ -19,23 +19,28 @@
     <div class="offline" id="offline" hidden>Reconnecting…</div>
 
     <section class="panel" id="joinCard" hidden>
+      <h1>Join the game</h1>
       <form id="joinForm">
-        <input id="joinCode" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE" aria-label="Game code" required>
-        <input id="joinName" maxlength="30" autocomplete="off" placeholder="Team name" aria-label="Team name" required>
-        <div class="icon-grid" id="iconGrid" role="group" aria-label="Team icon"></div>
-        <button class="btn primary xl block" type="submit">Join</button>
+        <label>Game code<input id="joinCode" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" required></label>
+        <label>Team name<input id="joinName" maxlength="30" autocomplete="off" placeholder="The Fibbers" required></label>
+        <div class="field"><span class="field-label">Pick your icon</span>
+          <div class="icon-grid" id="iconGrid" role="group" aria-label="Team icon"></div></div>
+        <div class="cta"><button class="btn primary xl block" type="submit">Join game</button></div>
       </form>
     </section>
 
     <section class="panel" id="main" hidden></section>
     <section class="panel" id="board" hidden></section>
-    <p class="foot" id="leave" hidden><button type="button" class="link" id="leaveBtn">Leave game</button></p>
+    <p class="foot" id="leave" hidden>
+      <button type="button" class="link" id="editTeamBtn">Edit team</button>
+      <button type="button" class="link" id="leaveBtn">Leave game</button>
+    </p>
   </main>
   <div class="toast" id="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
-  <script src="config.js?v=2"></script>
-  <script src="common.js?v=2"></script>
+  <script src="config.js?v=3"></script>
+  <script src="common.js?v=3"></script>
   <script>
   (function () {
     "use strict";
@@ -45,13 +50,14 @@
     let code = (params.get("g") || "").toUpperCase();
     let team = code ? recall("fibs-team-" + code) : null;
     let live = null, mainKey = null, state = null, show = null;
-    let editing = false, editingQ = null;
+    let editing = false, editingQ = null, editingTeam = false, seenTeams = null;
     let pickedIcon = null, taken = new Set();
 
     // ---------- join ----------
+    const iconButtons = (picked, takenSet) => ICONS.map((ic) =>
+      `<button type="button" data-icon="${ic}" class="${ic === picked ? "on" : ""}" ${takenSet.has(ic) ? "disabled" : ""} aria-pressed="${ic === picked}">${ic}</button>`).join("");
     function paintIcons() {
-      $("iconGrid").innerHTML = ICONS.map((ic) =>
-        `<button type="button" data-icon="${ic}" class="${ic === pickedIcon ? "on" : ""}" ${taken.has(ic) ? "disabled" : ""} aria-pressed="${ic === pickedIcon}">${ic}</button>`).join("");
+      $("iconGrid").innerHTML = iconButtons(pickedIcon, taken);
     }
     function pickFree() {
       if (pickedIcon && !taken.has(pickedIcon)) return;
@@ -107,6 +113,12 @@
       finally { button.disabled = false; }
     });
 
+    $("editTeamBtn").addEventListener("click", () => {
+      if (!state) return;
+      editingTeam = true; mainKey = null; render(state);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
     $("leaveBtn").addEventListener("click", () => {
       if (!confirm("Leave this game on this device? You'd have to join as a new team.")) return;
       store("fibs-team-" + code, null);
@@ -143,20 +155,55 @@
       if (s.question && editingQ !== s.question.id) { editing = false; editingQ = s.question.id; }
 
       // Only rebuild the main card when something in it changed, so typing isn't interrupted.
-      const key = JSON.stringify([stage, s.question && s.question.id, s.my_answer, s.my_vote, s.choices, s.reveal, editing, stage === "done" ? s.teams : 0]);
+      if (stage === "done") editingTeam = false;
+      $("editTeamBtn").hidden = stage === "done" || editingTeam;
+      const key = JSON.stringify([stage, s.me, s.question && s.question.id, s.my_answer, s.my_vote, s.choices, s.reveal, editing, editingTeam, stage === "done" ? s.teams : 0]);
       if (key !== mainKey) { mainKey = key; buildMain(s, me); }
       buildBoard(s);
+    }
+
+    // Edit team: same name + icon picker as joining. Icons other teams have are greyed out.
+    function buildTeamEditor(s) {
+      const others = new Set(s.teams.filter((t) => t.id !== s.me.id).map((t) => t.icon));
+      $("main").innerHTML = `<h1>Edit team</h1>
+        <form id="teamForm" data-icon="${esc(s.me.icon)}">
+          <label>Team name<input id="teamName" maxlength="30" autocomplete="off" value="${esc(s.me.name)}" required></label>
+          <div class="field"><span class="field-label">Icon</span><div class="icon-grid" id="teamIcons">${iconButtons(s.me.icon, others)}</div></div>
+          <div class="cta row"><button type="button" class="btn" data-act="cancelTeam">Cancel</button>
+            <button class="btn primary" type="submit" style="flex:1">Save</button></div>
+        </form>`;
+      $("teamIcons").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-icon]");
+        if (!b || b.disabled) return;
+        $("teamForm").dataset.icon = b.dataset.icon;
+        $("teamIcons").querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+      });
+      $("teamForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const button = e.target.querySelector("button[type=submit]");
+        button.disabled = true;
+        try {
+          const t = await rpc("fib_rename", { p_code: code, p_key: team.key, p_name: $("teamName").value, p_icon: e.target.dataset.icon });
+          team.name = t.name;
+          store("fibs-team-" + code, team);
+          editingTeam = false;
+          toast("Team updated");
+          live.poke();
+        } catch (err) { toast(err.message, "bad"); button.disabled = false; }
+      });
     }
 
     function buildMain(s, me) {
       const stage = s.game.stage, main = $("main");
       if (show && stage !== "done") { show.stop(); show = null; }
+      if (editingTeam) return buildTeamEditor(s);
 
       if (stage === "lobby") {
         main.innerHTML = `<div class="hero">
           <div class="hero-icon">${esc(s.me.icon)}</div>
           <h1>${esc(s.me.name)}</h1>
-          <p class="muted waiting">Waiting for the host</p></div>`;
+          <p class="muted waiting">Waiting for the host</p></div>
+          <div class="here"><div class="side-title" id="hereTitle"></div><div class="bubbles small" id="hereTeams"></div></div>`;
       } else if (stage === "write") {
         if (s.my_answer && !editing) {
           main.innerHTML = F.questionHead(s) + `<div class="locked"><div class="check">✓</div>
@@ -183,9 +230,16 @@
 
     function buildBoard(s) {
       const stage = s.game.stage, board = $("board");
-      board.hidden = stage === "done";
+      const fresh = new Set(seenTeams ? s.teams.filter((t) => !seenTeams.has(t.id)).map((t) => t.id) : []);
+      seenTeams = new Set(s.teams.map((t) => t.id));
+      board.hidden = stage === "done" || stage === "lobby" || editingTeam;
       if (stage === "lobby") {
-        board.innerHTML = `<div class="bubbles small">${F.teamBubbles(s.teams, { me: s.me.id })}</div>`;
+        // Everyone who's joined, shown in the waiting card; new arrivals pop in.
+        if ($("hereTeams")) {
+          $("hereTitle").textContent = `${F.plural(s.teams.length, "team")} here`;
+          const sorted = s.teams.slice().sort((a, b) => (a.id === s.me.id ? -1 : b.id === s.me.id ? 1 : a.name.localeCompare(b.name)));
+          $("hereTeams").innerHTML = F.teamBubbles(sorted, { me: s.me.id, fresh });
+        }
       } else if (stage === "write" || stage === "vote") {
         const done = s.teams.filter((t) => t.done).length;
         board.innerHTML = `<div class="side-title">${done} / ${s.teams.length} in</div>
@@ -214,6 +268,7 @@
 
     $("main").addEventListener("click", async (e) => {
       if (e.target.closest("[data-act=edit]")) { editing = true; mainKey = null; render(state); return; }
+      if (e.target.closest("[data-act=cancelTeam]")) { editingTeam = false; mainKey = null; render(state); return; }
       const button = e.target.closest("[data-choice]");
       if (!button) return;
       document.querySelectorAll(".tile").forEach((b) => b.classList.toggle("picked", b === button));

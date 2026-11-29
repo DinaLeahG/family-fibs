@@ -259,6 +259,33 @@ begin
   return jsonb_build_object('team_id', t.id, 'team_key', t.team_key, 'name', t.name, 'icon', t.icon);
 end $$;
 
+-- Change your own team's name and icon (any time before the game ends).
+create or replace function public.fib_rename(p_code text, p_key uuid, p_name text, p_icon text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare g public.fib_games; me public.fib_teams; n text := trim(coalesce(p_name, ''));
+begin
+  g := public.fib_game(p_code);
+  if g.id is null then raise exception 'Game not found'; end if;
+  select * into me from public.fib_teams where game_id = g.id and team_key = p_key;
+  if me.id is null then raise exception 'Your team is no longer in this game. Join again.'; end if;
+  if g.stage = 'done' then raise exception 'This game has ended'; end if;
+  if n = '' or char_length(n) > 30 then raise exception 'Team name must be 1 to 30 characters'; end if;
+  if p_icon is null or not (p_icon = any(public.fib_icons())) then raise exception 'Pick an icon for your team'; end if;
+  if exists (select 1 from public.fib_teams where game_id = g.id and id <> me.id and lower(trim(name)) = lower(n)) then
+    raise exception 'That team name is taken. Pick another.';
+  end if;
+  if exists (select 1 from public.fib_teams where game_id = g.id and id <> me.id and icon = p_icon) then
+    raise exception 'That icon is taken. Pick another.';
+  end if;
+  begin
+    update public.fib_teams set name = n, icon = p_icon where id = me.id;
+  exception when unique_violation then
+    raise exception 'That name or icon was just taken. Pick another.';
+  end;
+  update public.fib_games set updated_at = now() where id = g.id;
+  return jsonb_build_object('name', n, 'icon', p_icon);
+end $$;
+
 -- Private: the team for a key, plus the current question while answers or votes are open.
 create or replace function public.fib_team_turn(p_code text, p_key uuid, p_stage text,
   out g public.fib_games, out me public.fib_teams, out q public.fib_questions)
@@ -450,13 +477,13 @@ revoke execute on function
   public.fib_host_game(text, uuid), public.fib_team_turn(text, uuid, text),
   public.fib_create_game(text, jsonb), public.fib_set_questions(text, uuid, text, jsonb),
   public.fib_next(text, uuid), public.fib_end(text, uuid), public.fib_remove_team(text, uuid, uuid),
-  public.fib_join(text, text, text), public.fib_answer(text, uuid, text), public.fib_vote(text, uuid, uuid),
+  public.fib_join(text, text, text), public.fib_rename(text, uuid, text, text), public.fib_answer(text, uuid, text), public.fib_vote(text, uuid, uuid),
   public.fib_state(text, uuid)
 from public, anon, authenticated;
 
 grant execute on function
   public.fib_create_game(text, jsonb), public.fib_set_questions(text, uuid, text, jsonb),
   public.fib_next(text, uuid), public.fib_end(text, uuid), public.fib_remove_team(text, uuid, uuid),
-  public.fib_join(text, text, text), public.fib_answer(text, uuid, text), public.fib_vote(text, uuid, uuid),
+  public.fib_join(text, text, text), public.fib_rename(text, uuid, text, text), public.fib_answer(text, uuid, text), public.fib_vote(text, uuid, uuid),
   public.fib_state(text, uuid)
 to anon, authenticated;

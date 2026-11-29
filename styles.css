@@ -114,10 +114,21 @@ input.code { text-align: center; letter-spacing: .35em; font: 700 30px var(--dis
 .controls { margin-top: 24px; }
 .after { opacity: 0; animation: fade .4s ease var(--d, 0s) forwards; }
 
+.field { display: grid; gap: 8px; }
+.field-label { font-weight: 700; font-size: 14px; color: var(--muted); }
+/* The main button stays pinned to the bottom of the screen while you scroll the form. */
+.cta {
+  position: sticky; bottom: 0; z-index: 4; margin: 4px -22px -22px; padding: 14px 22px 22px;
+  background: linear-gradient(transparent, rgba(18, 10, 42, .92) 30%); border-radius: 0 0 var(--r) var(--r);
+}
+.here { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.here .side-title { font-size: 18px; color: var(--muted); }
+.foot { display: flex; justify-content: center; gap: 18px; }
+
 /* team icon picker */
-.icon-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px; }
 .icon-grid button {
-  aspect-ratio: 1; font-size: 28px; padding: 0; cursor: pointer; border-radius: 14px;
+  aspect-ratio: 1; font-size: 26px; padding: 0; cursor: pointer; border-radius: 14px;
   border: 2px solid transparent; background: var(--faint); transition: transform .12s;
 }
 .icon-grid button.on { border-color: var(--gold); background: rgba(255, 200, 61, .22); transform: scale(1.08); }
@@ -308,7 +319,7 @@ details.questions form { margin-top: 14px; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.bad { background: var(--red); color: #fff; }
 .offline { background: rgba(255, 90, 95, .18); color: #ffd0d2; border-radius: 12px; padding: 8px 12px; font-weight: 700; font-size: 14px; text-align: center; }
-.foot { text-align: center; }
+
 
 /* ---------- motion ---------- */
 @keyframes drift { to { transform: translate3d(3%, -2%, 0) rotate(4deg) scale(1.05); } }
