@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=15">
+  <link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
   <main class="wrap wide">
@@ -47,9 +47,9 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="config.js?v=15"></script>
-  <script src="common.js?v=15"></script>
-  <script src="sound.js?v=15"></script>
+  <script src="config.js?v=16"></script>
+  <script src="common.js?v=16"></script>
+  <script src="sound.js?v=16"></script>
   <script>
   (function () {
     "use strict";
@@ -62,7 +62,7 @@
     let key = hashKey || (code ? recall("fibs-host-" + code) : null);
     if (code && hashKey) store("fibs-host-" + code, hashKey);
     let live = null, mainKey = null, state = null, show = null, finaleDone = false;
-    let seenTeams = null, seenDone = null, revealTimers = [];
+    let seenTeams = null, seenDone = null, revealTimers = [], standShown = false;
 
     const STAND_GAP = 1.2;   // seconds after the last reveal card before the standings take over
     const STAND_ANIM = 4.4;  // how long the standings animation runs (points, slide, arrows)
@@ -208,7 +208,7 @@
         const plan = F.revealPlan(s.reveal), total = plan.total;
         main.innerHTML = `<div id="answersView">${F.questionHead(s) + F.revealList(s)}</div>
           <div id="standView" hidden><h2 class="stand-title">Standings <span class="muted">after ${g.number} of ${g.total}</span></h2><div id="stand"></div></div>
-          <div class="row controls after" style="--d:${(total + STAND_GAP + STAND_ANIM).toFixed(2)}s;justify-content:space-between">
+          <div class="row controls" style="justify-content:space-between">
             <button type="button" class="link" data-act="toggleView" id="toggleView" hidden>See answers</button><span></span>
             <button class="btn primary xl" data-act="next" id="nextBtn"></button></div>`;
         // Sounds in step with the cards: a pop as each appears, then a thud (fib) or chime (truth) with its label.
@@ -216,13 +216,9 @@
           revealTimers.push(setTimeout(() => S.pop(), it.d * 1000));
           if (it.kind !== "missed") revealTimers.push(setTimeout(() => (it.kind === "truth" ? S.ding() : S.stamp()), (it.d + 1.2) * 1000));
         });
-        // The Next button only appears once the teams have finished moving, so the board can't be skipped by accident.
-        revealTimers.push(setTimeout(() => {
-          showView("stand");
-          window.scrollTo({ top: 0, behavior: "smooth" });
-          const stop = F.standings($("stand"), s, { big: true, sound: S, start: 0.4 });
-          revealTimers.push({ stop });
-        }, (total + STAND_GAP) * 1000));
+        // The standings take over by themselves once the answers are all shown; the host's button can jump there sooner.
+        standShown = false;
+        revealTimers.push(setTimeout(() => startStandings(s), (total + STAND_GAP) * 1000));
       } else if (stage === "done") {
         if (show) show.stop();
         finaleDone = false;
@@ -275,9 +271,20 @@
       if (next) {
         const label = stage === "write" ? (g.clock ? "Skip countdown" : "Close answers")
           : stage === "vote" ? (g.clock ? "Skip countdown" : "Close voting")
-          : stage === "reveal" ? (g.number >= g.total ? "Final results" : "Next question") : "";
+          : stage === "reveal" ? (!standShown ? "Show standings" : g.number >= g.total ? "Final results" : "Next question") : "";
         if (next.dataset.label !== label) { next.dataset.label = label; next.textContent = label; next.disabled = false; }
       }
+    }
+
+    // Reveal stage, part 2: the standings board (once per question).
+    function startStandings(s) {
+      if (standShown || !$("stand")) return;
+      standShown = true;
+      showView("stand");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      const stop = F.standings($("stand"), s, { big: true, sound: S, start: 0.4 });
+      revealTimers.push({ stop });
+      updateLive(state);
     }
 
     // Reveal stage: flip between the answers and the standings.
@@ -333,6 +340,8 @@
       if (act === "skip") return show && show.skip();
       if (act === "editQs") return openEditor();
       if (act === "hideQs") return closeEditor();
+      // On the reveal, the first press shows the standings; the next one moves the game on.
+      if (act === "next" && state && state.game.stage === "reveal" && !standShown) return startStandings(state);
       if (act === "toggleView") return showView(button.dataset.view === "stand" ? "answers" : "stand");
       if (act === "end" && !confirm("End the game now? Scores keep only the questions already revealed.")) return;
       if (button.dataset.remove && !confirm(`Remove ${button.dataset.name}?`)) return;

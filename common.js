@@ -138,12 +138,10 @@ window.Fibs = (function () {
   }
   const revealTiming = (reveal) => revealPlan(reveal);
 
-  // Up to 3 voters: icon + name tags. More: a row of icons and a count, so a card never gets crowded.
+  // Who picked it: just the teams' icons (hover for the name), so cards stay clean even with many teams.
   function voterRow(voters) {
     if (!voters.length) return '<span class="muted">No takers</span>';
-    if (voters.length <= 3) return voters.map((v) => `<span class="vchip">${esc(v.icon)} ${esc(v.name)}</span>`).join("");
-    return `<span class="vicons">${voters.map((v) => `<span title="${esc(v.name)}">${esc(v.icon)}</span>`).join("")}</span>
-      <span class="vcount">${voters.length} teams</span>`;
+    return `<span class="vicons">${voters.map((v) => `<span title="${esc(v.name)}" aria-label="${esc(v.name)}">${esc(v.icon)}</span>`).join("")}</span>`;
   }
 
   function revealList(s) {
