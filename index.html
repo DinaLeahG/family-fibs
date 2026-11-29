@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
   <main class="wrap">
@@ -48,8 +48,8 @@
   <div class="toast" id="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
-  <script src="config.js?v=12"></script>
-  <script src="common.js?v=12"></script>
+  <script src="config.js?v=15"></script>
+  <script src="common.js?v=15"></script>
   <script>
   (function () {
     "use strict";
@@ -63,8 +63,9 @@
     let pickedIcon = null, taken = new Set();
 
     // ---------- join ----------
-    const iconButtons = (picked, takenSet) => ICONS.map((ic) =>
-      `<button type="button" data-icon="${ic}" class="${ic === picked ? "on" : ""}" ${takenSet.has(ic) ? "disabled" : ""} aria-pressed="${ic === picked}">${ic}</button>`).join("");
+    // Only icons nobody else has are offered, so two teams can never share one (the database refuses it too).
+    const iconButtons = (picked, takenSet) => ICONS.filter((ic) => !takenSet.has(ic)).map((ic) =>
+      `<button type="button" data-icon="${ic}" class="${ic === picked ? "on" : ""}" aria-pressed="${ic === picked}">${ic}</button>`).join("");
     function paintIcons() {
       $("iconGrid").innerHTML = iconButtons(pickedIcon, taken);
     }
@@ -73,7 +74,22 @@
       const free = ICONS.filter((i) => !taken.has(i));
       pickedIcon = free[Math.floor(Math.random() * free.length)] || null;
     }
-    // Grey out icons other teams already have.
+    // While picking (step 2), keep checking which icons other teams just took, and drop them from the list.
+    setInterval(async () => {
+      if ($("joinCard").hidden || $("joinForm").hidden) return;
+      try {
+        const s = await rpc("fib_state", { p_code: $("joinCode").value.trim().toUpperCase(), p_key: null });
+        if (!s) return;
+        const now = new Set(s.teams.map((t) => t.icon));
+        if ([...now].join() === [...taken].join()) return;
+        const lost = pickedIcon && now.has(pickedIcon);
+        taken = now;
+        pickFree();
+        paintIcons();
+        if (lost) toast("Another team just took that icon. Pick another.", "bad");
+      } catch (e) {}
+    }, 3000);
+    // Leave out icons other teams already have.
     async function lookup() {
       const c = $("joinCode").value.trim().toUpperCase();
       taken = new Set();
@@ -90,7 +106,7 @@
     $("joinCode").addEventListener("input", lookup);
     $("iconGrid").addEventListener("click", (e) => {
       const b = e.target.closest("[data-icon]");
-      if (!b || b.disabled) return;
+      if (!b) return;
       pickedIcon = b.dataset.icon;
       paintIcons();
     });
@@ -210,7 +226,7 @@
         </form>`;
       $("teamIcons").addEventListener("click", (e) => {
         const b = e.target.closest("[data-icon]");
-        if (!b || b.disabled) return;
+        if (!b) return;
         $("teamForm").dataset.icon = b.dataset.icon;
         $("teamIcons").querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
       });
@@ -254,7 +270,7 @@
       } else if (stage === "vote") {
         main.innerHTML = F.questionHead(s) + F.tiles(s.choices, { buttons: true, picked: s.my_vote });
       } else if (stage === "reveal") {
-        const total = F.revealTiming(s.reveal.length).total;
+        const total = F.revealTiming(s.reveal).total;
         main.innerHTML = `<div class="gain-big ${me.gained ? "" : "zero"}" style="--d:${total.toFixed(2)}s">${me.gained ? "+" + me.gained : "No points this time"}</div>` +
           F.questionHead(s) + F.revealList(s);
       } else if (stage === "done") {
@@ -285,7 +301,7 @@
           board.dataset.key = s.question.id;
           if (standStop) standStop();
           board.innerHTML = '<div class="side-title">Standings</div><div id="phoneStand"></div>';
-          standStop = F.standings($("phoneStand"), s, { me: s.me.id, start: F.revealTiming(s.reveal.length).total + 1.6 });
+          standStop = F.standings($("phoneStand"), s, { me: s.me.id, start: F.revealTiming(s.reveal).total + 1.6 });
         }
         return;
       }

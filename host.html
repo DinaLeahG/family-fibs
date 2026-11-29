@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
   <main class="wrap wide">
@@ -47,9 +47,9 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="config.js?v=12"></script>
-  <script src="common.js?v=12"></script>
-  <script src="sound.js?v=12"></script>
+  <script src="config.js?v=15"></script>
+  <script src="common.js?v=15"></script>
+  <script src="sound.js?v=15"></script>
   <script>
   (function () {
     "use strict";
@@ -189,14 +189,14 @@
           $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
         } catch (e) { $("qr").remove(); }
       } else if (stage === "write" || stage === "vote") {
-        // One centred layout: label, question, (subtitle or countdown), answers, who's in.
+        // One centred layout: label, question, (subtitle or countdown), who's in.
+        // The answers are never shown here while voting is open: each team sees them only on its own phone.
         const writing = stage === "write";
-        main.innerHTML = `<div class="round ${stage}">
+        main.innerHTML = `<div class="round">
             <div class="eyebrow">Question ${g.number} of ${g.total} <span class="dot">·</span> ${writing ? "Write" : "Vote"}</div>
             <h2 class="round-q">${esc(s.question.prompt)}</h2>
-            <p class="round-sub" id="roundSub">${writing ? "Write a fake answer that sounds true" : "Which one is the real answer?"}</p>
+            <p class="round-sub" id="roundSub">${writing ? "Write a fake answer that sounds true" : "Pick the real answer on your phone"}</p>
             <div class="clock ring" data-clock hidden><span class="clock-num"></span></div>
-            ${writing ? "" : F.tiles(s.choices)}
             <div class="progress">
               <div class="progress-head"><span id="progLabel"></span></div>
               <div class="progress-bar"><i id="progBar"></i></div>
@@ -205,15 +205,16 @@
           </div>` + controls();
       } else if (stage === "reveal") {
         // First the answers are revealed, then the big standings board takes over.
-        const { step, total } = F.revealTiming(s.reveal.length);
+        const plan = F.revealPlan(s.reveal), total = plan.total;
         main.innerHTML = `<div id="answersView">${F.questionHead(s) + F.revealList(s)}</div>
           <div id="standView" hidden><h2 class="stand-title">Standings <span class="muted">after ${g.number} of ${g.total}</span></h2><div id="stand"></div></div>
           <div class="row controls after" style="--d:${(total + STAND_GAP + STAND_ANIM).toFixed(2)}s;justify-content:space-between">
             <button type="button" class="link" data-act="toggleView" id="toggleView" hidden>See answers</button><span></span>
             <button class="btn primary xl" data-act="next" id="nextBtn"></button></div>`;
-        s.reveal.forEach((c, i) => {
-          revealTimers.push(setTimeout(() => S.pop(), i * step * 1000));
-          revealTimers.push(setTimeout(() => (c.truth ? S.ding() : S.stamp()), (i * step + 1.2) * 1000));
+        // Sounds in step with the cards: a pop as each appears, then a thud (fib) or chime (truth) with its label.
+        plan.items.forEach((it) => {
+          revealTimers.push(setTimeout(() => S.pop(), it.d * 1000));
+          if (it.kind !== "missed") revealTimers.push(setTimeout(() => (it.kind === "truth" ? S.ding() : S.stamp()), (it.d + 1.2) * 1000));
         });
         // The Next button only appears once the teams have finished moving, so the board can't be skipped by accident.
         revealTimers.push(setTimeout(() => {

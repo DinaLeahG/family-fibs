@@ -253,6 +253,21 @@ button.tile:active { transform: scale(.98); }
   opacity: 0; animation: stamp .35s cubic-bezier(.3, 1.6, .5, 1) calc(var(--d) + 1.2s) forwards;
 }
 .rv.truth { background: rgba(255, 200, 61, .14); border-color: var(--gold); }
+/* Many teams: fooling fibs in a grid on the big screen, the truth full width below. */
+.wide .reveal.cols2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wide .reveal.cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wide .reveal.cols3 .rv { padding: 14px 16px; }
+.wide .reveal.cols3 .rv-text { font-size: clamp(20px, 1.7vw, 26px); }
+.reveal.truth-row { margin-top: 12px; }
+.vicons { font-size: 22px; letter-spacing: 2px; }
+.vcount { font-weight: 700; font-size: 14px; color: var(--muted); }
+.rv-missed {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; padding: 12px 14px;
+  border: 1px dashed var(--line); border-radius: 16px; opacity: 0; animation: rise .5s var(--bounce) var(--d) forwards;
+}
+.rv-missed-label { font-weight: 800; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.mchip { background: var(--faint); border-radius: 99px; padding: 5px 12px; font-weight: 600; font-size: 15px; color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .3); }
+.mchip .mby { text-decoration: none; display: inline-block; margin-left: 2px; }
 .rv.truth .rv-stamp { color: var(--gold); }
 
 /* ---------- scoreboard ---------- */
