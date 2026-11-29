@@ -137,10 +137,11 @@ window.Fibs = (function () {
   }
 
   // Teams in score order with their rank (ties share a rank).
+  // Teams in score order with their place. Ties share a place, and the next score is the next place (1, 1, 2).
   function ranks(teams) {
     let rank = 0, prev = null;
-    return teams.map((t, i) => {
-      if (t.score !== prev) { rank = i + 1; prev = t.score; }
+    return teams.map((t) => {
+      if (t.score !== prev) { rank++; prev = t.score; }
       return { t, rank };
     });
   }
@@ -166,7 +167,7 @@ window.Fibs = (function () {
     const rankMap = (list, score) => {
       const m = new Map();
       let rank = 0, last = null;
-      list.forEach((t, i) => { if (score(t) !== last) { rank = i + 1; last = score(t); } m.set(t.id, rank); });
+      list.forEach((t) => { if (score(t) !== last) { rank++; last = score(t); } m.set(t.id, rank); });
       return m;
     };
     const oldRank = rankMap(prev, before), newRank = rankMap(teams, (t) => t.score);
@@ -261,20 +262,25 @@ window.Fibs = (function () {
 
   function finale(s, list, o) {
     const ranked = ranks(s.teams);
-    const cols = [[1, "p2", 1.4], [0, "p1", 2.6], [2, "p3", 0.3]].map(([i, cls, d]) => {
-      const r = ranked[i];
-      if (!r) return `<div class="place ${cls} empty"></div>`;
-      return `<div class="place ${cls} ${r.t.id === o.me ? "me" : ""}" style="--d:${d}s">
-        <div class="pod-who"><div class="pod-icon">${esc(r.t.icon)}</div>
-          <div class="pod-name">${esc(r.t.name)}</div><div class="pod-score">${plural(r.t.score, "pt")}</div></div>
-        <div class="block">${r.rank}</div>
+    // Places 1–3 go on the podium; every team tied for a place stands on that step together.
+    const onStep = (place) => ranked.filter((r) => r.rank === place).map((r) => r.t);
+    const cols = [[2, "p2", 1.4], [1, "p1", 2.6], [3, "p3", 0.3]].map(([place, cls, d]) => {
+      const group = onStep(place);
+      if (!group.length) return `<div class="place ${cls} empty"></div>`;
+      const who = group.map((t) => `<div class="pod-team ${t.id === o.me ? "me" : ""}">
+          <div class="pod-icon">${esc(t.icon)}</div><div class="pod-name">${esc(t.name)}</div></div>`).join("");
+      return `<div class="place ${cls} ${group.length > 1 ? "tied" : ""} ${group.length > 3 ? "crowd" : ""}" style="--d:${d}s">
+        <div class="pod-who"><div class="pod-teams">${who}</div>
+          <div class="pod-score">${plural(group[0].score, "pt")}${group.length > 1 ? " · tie" : ""}</div></div>
+        <div class="block">${place}</div>
       </div>`;
     }).join("");
+    const rest = ranked.filter((r) => r.rank > 3);
     const mine = o.me ? ranked.find((r) => r.t.id === o.me) : null;
     return `<div class="finale">
-      ${mine ? `<div class="my-place">${mine.rank === 1 ? "You won! 🎉" : `You finished #${mine.rank}`}</div>` : ""}
+      ${mine ? `<div class="my-place">${mine.rank === 1 ? (onStep(1).length > 1 ? "You tied for first" : "You won") : `You finished #${mine.rank}`}</div>` : ""}
       <div class="podium">${cols}</div>
-      ${ranked.length > 3 ? `<ol class="scores rest">${scoreRows(ranked.slice(3), { me: o.me })}</ol>` : ""}
+      ${rest.length ? `<ol class="scores rest">${scoreRows(rest, { me: o.me })}</ol>` : ""}
       ${list.length ? `<div class="recap">${list.map((a) => `<span class="rchip">${a.emoji} ${esc(a.title)} · ${a.who.map((w) => esc(w.icon)).join(" ")}</span>`).join("")}</div>` : ""}
     </div>`;
   }
@@ -305,7 +311,7 @@ window.Fibs = (function () {
 
     if (!list.length) showFinale();
     else {
-      spot.innerHTML = '<div class="cer-title">And the awards go to…</div>';
+      spot.innerHTML = '<div class="cer-title">The awards</div>';
       if (snd) snd.drumroll(2);
       list.forEach((a, i) => later(2.4 + i * 4.5, () => { spot.innerHTML = awardCard(a); if (snd) snd.ding(); }));
       later(2.4 + list.length * 4.5, showFinale);
@@ -317,8 +323,8 @@ window.Fibs = (function () {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const box = document.createElement("div");
     box.className = "confetti";
-    const colors = ["#ff4f9a", "#ffc83d", "#2fe0bd", "#8f6bff", "#4aa8ff", "#ffffff"];
-    for (let i = 0; i < 150; i++) {
+    const colors = ["#d9b45a", "#e9cf8f", "#f3efe6", "#b8913a"];
+    for (let i = 0; i < 110; i++) {
       const p = document.createElement("i");
       p.style.left = Math.random() * 100 + "vw";
       p.style.background = colors[i % colors.length];
