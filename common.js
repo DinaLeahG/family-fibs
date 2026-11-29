@@ -278,7 +278,7 @@ window.Fibs = (function () {
     const rest = ranked.filter((r) => r.rank > 3);
     const mine = o.me ? ranked.find((r) => r.t.id === o.me) : null;
     return `<div class="finale">
-      ${mine ? `<div class="my-place">${mine.rank === 1 ? (onStep(1).length > 1 ? "You tied for first" : "You won") : `You finished #${mine.rank}`}</div>` : ""}
+      ${mine ? `<div class="my-place">${mine.rank === 1 ? (onStep(1).length > 1 ? "You tied for first! 🎉" : "You won! 🎉") : `You finished #${mine.rank}`}</div>` : ""}
       <div class="podium">${cols}</div>
       ${rest.length ? `<ol class="scores rest">${scoreRows(rest, { me: o.me })}</ol>` : ""}
       ${list.length ? `<div class="recap">${list.map((a) => `<span class="rchip">${a.emoji} ${esc(a.title)} · ${a.who.map((w) => esc(w.icon)).join(" ")}</span>`).join("")}</div>` : ""}
@@ -311,7 +311,7 @@ window.Fibs = (function () {
 
     if (!list.length) showFinale();
     else {
-      spot.innerHTML = '<div class="cer-title">The awards</div>';
+      spot.innerHTML = '<div class="cer-title">And the awards go to…</div>';
       if (snd) snd.drumroll(2);
       list.forEach((a, i) => later(2.4 + i * 4.5, () => { spot.innerHTML = awardCard(a); if (snd) snd.ding(); }));
       later(2.4 + list.length * 4.5, showFinale);
@@ -323,8 +323,8 @@ window.Fibs = (function () {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const box = document.createElement("div");
     box.className = "confetti";
-    const colors = ["#d9b45a", "#e9cf8f", "#f3efe6", "#b8913a"];
-    for (let i = 0; i < 110; i++) {
+    const colors = ["#ff4f9a", "#ffc83d", "#2fe0bd", "#8f6bff", "#4aa8ff", "#ffffff"];
+    for (let i = 0; i < 150; i++) {
       const p = document.createElement("i");
       p.style.left = Math.random() * 100 + "vw";
       p.style.background = colors[i % colors.length];
