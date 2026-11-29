@@ -6,7 +6,7 @@ window.Fibs = (function () {
 
   // Keep in sync with fib_icons() in supabase/schema.sql.
   const ICONS = ["🦊", "🐼", "🐸", "🦁", "🐯", "🐨", "🐵", "🦄", "🐙", "🦖", "🐝", "🦉",
-                 "🐧", "🐢", "🦩", "🐳", "🍕", "🌮", "🍩", "🍉", "🚀", "🎸", "👑", "🔥"];
+                 "🐧", "🐢", "🦩", "🐳", "🍕", "🌮", "🍩", "🦋", "🚀", "🎸", "👑", "🔥"];
 
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -118,25 +118,59 @@ window.Fibs = (function () {
   }
 
   // Reveal: each card pops in, then who fell for it, then the FIB / TRUTH stamp.
-  function revealTiming(n) {
-    const step = n <= 5 ? 2.4 : Math.max(1.1, 12 / n);
-    return { step, total: (n - 1) * step + 1.8 };
+  // The reveal order, built to stay readable with many teams:
+  //   1. every fib nobody picked, together in one quick "No takers" strip
+  //   2. fibs that fooled someone, one at a time (fewest votes first, building up)
+  //   3. the truth, last
+  // Each item gets d = seconds after the reveal starts; total = when everything is shown.
+  function revealPlan(reveal) {
+    const missed = reveal.filter((c) => !c.truth && !c.voters.length);
+    const hits = reveal.filter((c) => !c.truth && c.voters.length);
+    const truth = reveal.find((c) => c.truth);
+    const step = hits.length <= 4 ? 2.4 : Math.max(1.3, 10 / hits.length);
+    const items = [];
+    let t = 0;
+    if (missed.length) { items.push({ kind: "missed", list: missed, d: 0 }); t = 1.6; }
+    hits.forEach((c) => { items.push({ kind: "hit", c, d: t }); t += step; });
+    const truthAt = hits.length ? t - step + 2.2 : t;
+    if (truth) items.push({ kind: "truth", c: truth, d: truthAt });
+    return { items, hits: hits.length, total: truthAt + 1.8 };
   }
-  function revealList(s) {
-    const { step } = revealTiming(s.reveal.length);
-    return '<ol class="reveal">' + s.reveal.map((c, i) => {
-      const voters = c.voters.length
-        ? c.voters.map((v) => `<span class="vchip">${esc(v.icon)} ${esc(v.name)}</span>`).join("")
-        : '<span class="muted">No takers</span>';
-      const stamp = c.truth ? "★ Truth" : `Fib · ${esc(c.icon)} ${esc(c.author)}`;
-      return `<li class="rv ${c.truth ? "truth" : ""}" style="--d:${(i * step).toFixed(2)}s">
-        <div class="rv-text">${esc(c.text)}</div>
-        <div class="rv-foot"><div class="rv-voters">${voters}</div><div class="rv-stamp">${stamp}</div></div>
-      </li>`;
-    }).join("") + "</ol>";
+  const revealTiming = (reveal) => revealPlan(reveal);
+
+  // Up to 3 voters: icon + name tags. More: a row of icons and a count, so a card never gets crowded.
+  function voterRow(voters) {
+    if (!voters.length) return '<span class="muted">No takers</span>';
+    if (voters.length <= 3) return voters.map((v) => `<span class="vchip">${esc(v.icon)} ${esc(v.name)}</span>`).join("");
+    return `<span class="vicons">${voters.map((v) => `<span title="${esc(v.name)}">${esc(v.icon)}</span>`).join("")}</span>
+      <span class="vcount">${voters.length} teams</span>`;
   }
 
-  // Teams in score order with their rank (ties share a rank).
+  function revealList(s) {
+    const plan = revealPlan(s.reveal), pts = s.points || { truth: 5, fool: 10 };
+    const card = (c, d) => {
+      const stamp = c.truth
+        ? `★ Truth${c.voters.length ? ` · +${pts.truth} each` : ""}`
+        : `Fib · ${esc(c.icon)} ${esc(c.author)} · +${c.voters.length * pts.fool}`;
+      return `<li class="rv ${c.truth ? "truth" : ""}" style="--d:${d.toFixed(2)}s">
+        <div class="rv-text">${esc(c.text)}</div>
+        <div class="rv-foot"><div class="rv-voters">${voterRow(c.voters)}</div><div class="rv-stamp">${stamp}</div></div>
+      </li>`;
+    };
+    let html = "";
+    plan.items.forEach((it) => {
+      if (it.kind === "missed") {
+        html += `<div class="rv-missed" style="--d:0s"><span class="rv-missed-label">No takers</span>` +
+          it.list.map((c) => `<span class="mchip">${esc(c.text)} <span class="mby">${esc(c.icon)}</span></span>`).join("") + "</div>";
+      }
+    });
+    const hits = plan.items.filter((it) => it.kind === "hit");
+    if (hits.length) html += `<ol class="reveal ${plan.hits >= 9 ? "cols3" : plan.hits >= 4 ? "cols2" : ""}">${hits.map((it) => card(it.c, it.d)).join("")}</ol>`;
+    const truth = plan.items.find((it) => it.kind === "truth");
+    if (truth) html += `<ol class="reveal truth-row">${card(truth.c, truth.d)}</ol>`;
+    return html;
+  }
+
   // Teams in score order with their place. Ties share a place, and the next score is the next place (1, 1, 2).
   function ranks(teams) {
     let rank = 0, prev = null;
@@ -342,6 +376,6 @@ window.Fibs = (function () {
 
   return {
     sb, $, esc, plural, rpc, store, recall, toast, watch, clock, ICONS,
-    questionHead, tiles, revealList, revealTiming, scoreboard, standings, teamBubbles, ceremony, confetti
+    questionHead, tiles, revealList, revealTiming, revealPlan, scoreboard, standings, teamBubbles, ceremony, confetti
   };
 })();
