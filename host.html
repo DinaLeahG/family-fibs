@@ -3,55 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#120a2a">
   <title>Host · Family Fibs</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=1">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <main class="wrap wide">
     <header class="top">
-      <div class="brand">Family <b>Fibs</b> <span class="muted" style="color:rgba(255,255,255,.6);font-size:16px">host</span></div>
-      <div class="meta" id="meta"></div>
+      <div class="brand">Family <b>Fibs</b></div>
+      <div class="meta" id="meta" hidden>
+        <span class="pill code" id="codePill"></span>
+        <button type="button" class="icon-btn" id="soundBtn"></button>
+        <details class="menu" id="menu">
+          <summary class="icon-btn" aria-label="More">⋯</summary>
+          <div class="menu-list">
+            <button type="button" data-act="hostLink">Copy host link</button>
+            <button type="button" data-act="end" id="endBtn">End game</button>
+          </div>
+        </details>
+      </div>
     </header>
     <div class="offline" id="offline" hidden>Reconnecting…</div>
 
-    <section class="card" id="createCard" hidden>
+    <section class="panel create" id="createCard" hidden>
       <h1>New game</h1>
-      <p class="muted">Write your questions and the real answers. Teams will bluff fake answers, then vote for the one they think is real.</p>
       <form id="createForm">
-        <label>Game name <span class="muted">(optional)</span><input id="createTitle" maxlength="80" placeholder="Chanukah Party 2026"></label>
-        <label>Questions, one per line: <span class="muted">question | real answer</span>
+        <input id="createTitle" maxlength="80" placeholder="Game name (optional)" aria-label="Game name">
+        <label>Questions · <span style="font-weight:400">question | real answer, one per line</span>
           <textarea id="createQuestions" placeholder="What was Grandpa's first job? | Milkman&#10;What did Aunt Leah name her first car? | Blue Beetle"></textarea>
         </label>
-        <p class="muted hint">Tip: you can also paste two columns straight from a spreadsheet.</p>
-        <div class="row end"><button class="primary" type="submit">Create game</button></div>
+        <div class="row end"><button class="btn gold xl" type="submit">Create game</button></div>
       </form>
     </section>
 
     <div class="host-grid" id="game" hidden>
-      <section class="card" id="main"></section>
-      <section class="card" id="board"></section>
+      <section class="panel" id="main"></section>
+      <aside class="panel" id="side">
+        <div class="clock ring" data-clock hidden><span class="clock-num"></span></div>
+        <div id="board"></div>
+      </aside>
     </div>
   </main>
   <div class="toast" id="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
-  <script src="config.js?v=1"></script>
-  <script src="common.js?v=1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="config.js?v=2"></script>
+  <script src="common.js?v=2"></script>
+  <script src="sound.js?v=2"></script>
   <script>
   (function () {
     "use strict";
-    const { $, esc, rpc, store, recall, toast, watch, questionHead, revealList, board, winners } = window.Fibs;
+    const F = window.Fibs, S = window.FibsSound;
+    const { $, esc, rpc, store, recall, toast, watch } = F;
     const params = new URLSearchParams(location.search);
     let code = (params.get("g") || "").toUpperCase();
     // The host key lives in the link's #hash (never sent to any server) and in this browser.
     const hashKey = (location.hash.match(/k=([0-9a-f-]{36})/i) || [])[1];
     let key = hashKey || (code ? recall("fibs-host-" + code) : null);
     if (code && hashKey) store("fibs-host-" + code, hashKey);
-    let live = null, mainKey = null, state = null;
+    let live = null, mainKey = null, state = null, show = null, finaleDone = false;
+    let seenTeams = null, seenDone = null, revealTimers = [];
 
     const joinUrl = () => new URL("index.html?g=" + code, location.href).toString();
+    const joinShort = () => new URL(".", location.href).toString().replace(/^https?:\/\//, "").replace(/\/$/, "");
     const hostUrl = () => new URL("host.html?g=" + code + "#k=" + key, location.href).toString();
 
     // "question | answer" or "question<TAB>answer" per line.
@@ -76,9 +93,23 @@
     const questionsText = (qs) => qs.map((q) => q.prompt + " | " + q.answer).join("\n");
 
     async function copy(text, what) {
-      try { await navigator.clipboard.writeText(text); toast(what + " copied"); }
+      try { await navigator.clipboard.writeText(text); toast(what); }
       catch (e) { prompt("Copy this:", text); }
     }
+
+    // ---------- sound button ----------
+    function paintSound() {
+      const b = $("soundBtn"), on = S.enabled(), ready = S.ready();
+      b.textContent = !on ? "🔇" : ready ? "🔊" : "🔈 Tap for music";
+      b.classList.toggle("nudge", on && !ready);
+      b.title = on ? "Sound on" : "Sound off";
+    }
+    $("soundBtn").addEventListener("click", () => {
+      if (S.enabled() && !S.ready()) S.unlock(); else S.toggle();
+      paintSound();
+    });
+    S.onchange(paintSound);
+    paintSound();
 
     // ---------- create ----------
     $("createForm").addEventListener("submit", async (e) => {
@@ -100,81 +131,134 @@
     function start() {
       $("createCard").hidden = true;
       $("game").hidden = false;
+      $("meta").hidden = false;
       live = watch(code, key, render);
     }
+
+    // Countdown ticks on the big screen.
+    F.clock.onSecond = (n) => {
+      if (state && (state.game.stage === "write" || state.game.stage === "vote")) S.tick(n);
+    };
 
     // ---------- live game ----------
     function render(s) {
       state = s;
       if (!s) { $("game").hidden = true; $("createCard").hidden = false; return toast("That game no longer exists.", "bad"); }
       if (s.role !== "host") { $("game").hidden = true; $("createCard").hidden = false; return toast("This browser doesn't have the host link for game " + code + ".", "bad"); }
-      const g = s.game;
+      const g = s.game, stage = g.stage;
       document.title = "Host · " + (g.title || "Family Fibs");
-      $("meta").innerHTML = `<span class="pill">${esc(g.code)}</span>` +
-        (g.stage !== "lobby" && g.stage !== "done" ? `<span class="pill">Q ${g.number}/${g.total}</span>` : "") +
-        `<button type="button" class="ghost" style="color:#fff" data-act="hostLink">Host link</button>`;
-      $("board").innerHTML = board(s, { host: true });
+      $("codePill").textContent = g.code;
+      $("endBtn").hidden = stage === "lobby" || stage === "done";
+      const solo = stage === "lobby" || stage === "done";
+      $("game").classList.toggle("solo", solo);
+      $("side").hidden = solo;
 
-      const viewKey = JSON.stringify([g.stage, s.question && s.question.id, s.answers, s.truth_votes, s.reveal, g.stage === "done" ? s.teams : 0]);
-      if (viewKey === mainKey) { updateButtons(s); return; }
-      mainKey = viewKey;
-      const main = $("main");
+      S.setMode(stage === "lobby" || (stage === "done" && finaleDone) ? "lobby" : stage === "write" || stage === "vote" ? "game" : "off");
+      S.duck(!!g.clock);
 
-      if (g.stage === "lobby") {
-        main.innerHTML = `<h3>${esc(g.title || "Waiting for teams")}</h3>
-          <p class="muted" style="margin:0">Teams join at the site with this code:</p>
-          <div class="room-code">${esc(g.code)}</div>
-          <p class="join-link"><a href="${esc(joinUrl())}" target="_blank" rel="noopener">${esc(joinUrl())}</a>
-            <button type="button" class="ghost" data-act="copyJoin">Copy</button></p>
-          <div class="row" style="margin:18px 0"><button class="gold" data-act="next" id="startBtn">Start game</button>
-            <span class="muted hint" id="startHint"></span></div>
-          <details class="questions">
-            <summary id="qSummary">Questions (${s.questions.length})</summary>
-            <form id="editForm" style="margin-top:10px">
-              <label>Game name<input id="editTitle" maxlength="80" value="${esc(g.title)}"></label>
-              <label>Questions, one per line: <span class="muted">question | real answer</span>
-                <textarea id="editQuestions">${esc(questionsText(s.questions))}</textarea></label>
-              <div class="row end"><button type="submit">Save questions</button></div>
-            </form>
-          </details>`;
-        $("editForm").addEventListener("submit", saveQuestions);
-      } else if (g.stage === "write") {
-        main.innerHTML = questionHead(s) +
-          `<p class="truth-note">Real answer: ${esc(s.truth)}</p>
-          <p><strong id="progress"></strong></p>
-          <ul class="answers">${s.answers.map((a) => `<li><span>${esc(a.text)}</span><span class="who">${esc(a.team)}</span></li>`).join("")}</ul>
-          <div class="row end" style="margin-top:16px"><button class="ghost" data-act="end">End game</button>
-            <button class="primary" data-act="next">Close answers → vote</button></div>`;
-      } else if (g.stage === "vote") {
-        main.innerHTML = questionHead(s) +
-          `<p class="truth-note">Real answer: ${esc(s.truth)} · ${s.truth_votes} vote${s.truth_votes === 1 ? "" : "s"}</p>
-          <p><strong id="progress"></strong></p>
-          <ul class="answers">${s.answers.map((a) => `<li><span>${esc(a.text)} <span class="muted">· ${a.votes} vote${a.votes === 1 ? "" : "s"}</span></span><span class="who">${esc(a.team)}</span></li>`).join("")}</ul>
-          <div class="row end" style="margin-top:16px"><button class="ghost" data-act="end">End game</button>
-            <button class="primary" data-act="next">Reveal</button></div>`;
-      } else if (g.stage === "reveal") {
-        const last = g.number >= g.total;
-        main.innerHTML = questionHead(s) + revealList(s) +
-          `<div class="row end" style="margin-top:16px">${last ? "" : '<button class="ghost" data-act="end">End game</button>'}
-            <button class="primary" data-act="next">${last ? "Final scores" : "Next question"}</button></div>`;
-      } else if (g.stage === "done") {
-        const w = winners(s);
-        main.innerHTML = `<h3>Game over</h3><div class="big-win">🏆 ${esc(w.join(" & ") || "Nobody")}</div>
-          <p class="muted">${w.length && s.teams.length ? `${s.teams[0].score} points` : ""}</p>
-          <div class="row" style="margin-top:16px"><a href="host.html"><button type="button" class="primary">New game</button></a></div>`;
-      }
-      updateButtons(s);
+      const viewKey = JSON.stringify([stage, s.question && s.question.id, s.choices || 0, s.reveal || 0, stage === "done" ? s.teams : 0]);
+      if (viewKey !== mainKey) { mainKey = viewKey; buildMain(s); }
+      updateLive(s);
     }
 
-    // Small live bits that change without rebuilding the main card.
-    function updateButtons(s) {
-      const teams = s.teams.length, done = s.teams.filter((t) => t.done).length;
-      const progress = $("progress");
-      if (progress) progress.textContent = `${s.game.stage === "write" ? "Answers" : "Votes"} in: ${done} of ${teams} teams`;
-      const startBtn = $("startBtn");
-      if (startBtn) {
-        startBtn.disabled = teams < 2;
-        $("startHint").textContent = teams < 2 ? "Waiting for at least 2 teams…" : `${teams} teams ready`;
+    function controls(extra) {
+      return `<div class="row end controls ${extra || ""}"><button class="btn primary xl" data-act="next" id="nextBtn"></button></div>`;
+    }
+
+    function buildMain(s) {
+      const g = s.game, stage = g.stage, main = $("main");
+      revealTimers.forEach(clearTimeout); revealTimers = [];
+      if (show && stage !== "done") { show.stop(); show = null; }
+
+      if (stage === "lobby") {
+        main.innerHTML = `<div class="lobby">
+            <div>
+              <div class="eyebrow">Join at</div>
+              <button type="button" class="join-url" data-act="copyJoin" title="Copy join link">${esc(joinShort())}</button>
+              <div class="eyebrow">Game code</div>
+              <div class="room-code">${esc(g.code)}</div>
+            </div>
+            <div class="qr" id="qr"></div>
+          </div>
+          <div class="lobby-teams"><div class="bubbles" id="bubbles"></div></div>
+          <div class="row center"><button class="btn gold xl" data-act="next" id="startBtn">Start game</button></div>
+          <details class="questions">
+            <summary id="qSummary"></summary>
+            <form id="editForm">
+              <input id="editTitle" maxlength="80" value="${esc(g.title)}" placeholder="Game name (optional)" aria-label="Game name">
+              <textarea id="editQuestions" aria-label="Questions">${esc(questionsText(s.questions))}</textarea>
+              <div class="row end"><button class="btn" type="submit">Save questions</button></div>
+            </form>
+          </details>`;
+        try {
+          const qr = window.qrcode(0, "M");
+          qr.addData(joinUrl());
+          qr.make();
+          $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
+        } catch (e) { $("qr").remove(); }
+        $("editForm").addEventListener("submit", saveQuestions);
+      } else if (stage === "write") {
+        main.innerHTML = F.questionHead(s) + '<div class="cue">✍️ Write a fake answer on your phone</div>' + controls();
+      } else if (stage === "vote") {
+        main.innerHTML = F.questionHead(s) + F.tiles(s.choices) + controls();
+      } else if (stage === "reveal") {
+        const { step, total } = F.revealTiming(s.reveal.length);
+        main.innerHTML = F.questionHead(s) + F.revealList(s) + controls("after").replace('class="row', `style="--d:${total.toFixed(2)}s" class="row`);
+        s.reveal.forEach((c, i) => {
+          revealTimers.push(setTimeout(() => S.pop(), i * step * 1000));
+          revealTimers.push(setTimeout(() => (c.truth ? S.ding() : S.stamp()), (i * step + 1.2) * 1000));
+        });
+        $("board").innerHTML = '<div class="side-title">Scores</div>' + F.scoreboard(s, { delay: total + 0.4 });
+      } else if (stage === "done") {
+        if (show) show.stop();
+        finaleDone = false;
+        show = F.ceremony(s, main, {
+          host: true, sound: S,
+          onFinale() {
+            main.insertAdjacentHTML("beforeend", '<div class="row center after" style="--d:4s;margin-top:28px"><a class="btn primary" href="host.html">New game</a></div>');
+            setTimeout(() => { finaleDone = true; if (state && state.game.stage === "done") S.setMode("lobby"); }, 6000);
+          }
+        });
+      }
+    }
+
+    // Small live bits that change without rebuilding the main panel.
+    function updateLive(s) {
+      const g = s.game, stage = g.stage;
+      const ids = new Set(s.teams.map((t) => t.id));
+      const fresh = new Set(seenTeams ? s.teams.filter((t) => !seenTeams.has(t.id)).map((t) => t.id) : []);
+      seenTeams = ids;
+
+      if (stage === "lobby") {
+        $("bubbles").innerHTML = s.teams.length ? F.teamBubbles(s.teams, { remove: true, fresh })
+          : '<div class="cue waiting">Waiting for teams</div>';
+        if (fresh.size) S.join();
+        const startBtn = $("startBtn");
+        startBtn.disabled = s.teams.length < 2;
+        startBtn.textContent = s.teams.length < 2 ? "Need 2 teams" : "Start game";
+        $("qSummary").textContent = `Edit questions (${s.questions.length})`;
+      }
+
+      if (stage === "write" || stage === "vote") {
+        // Pop each team's icon the moment it's in.
+        const doneKey = (t) => s.question.id + stage + t.id;
+        const newlyIn = new Set(s.teams.filter((t) => t.done && seenDone && !seenDone.has(doneKey(t))).map((t) => t.id));
+        seenDone = new Set(s.teams.filter((t) => t.done).map(doneKey));
+        if (newlyIn.size) S.pop();
+        const done = s.teams.filter((t) => t.done).length;
+        const sorted = s.teams.slice().sort((a, b) => a.name.localeCompare(b.name));
+        $("board").innerHTML = `<div class="side-title">${done} / ${s.teams.length} in</div>
+          <div class="bubbles small">${F.teamBubbles(sorted, { status: true, fresh: newlyIn })}</div>`;
+      } else {
+        seenDone = new Set();
+      }
+
+      const next = $("nextBtn");
+      if (next) {
+        const label = stage === "write" ? (g.clock ? "Skip ⏭" : "Lock answers ⏱")
+          : stage === "vote" ? (g.clock ? "Skip ⏭" : "Lock votes ⏱")
+          : stage === "reveal" ? (g.number >= g.total ? "Final results 🏆" : "Next question →") : "";
+        if (next.dataset.label !== label) { next.dataset.label = label; next.textContent = label; next.disabled = false; }
       }
     }
 
@@ -184,7 +268,6 @@
       try { questions = parseQuestions($("editQuestions").value); } catch (err) { return toast(err.message, "bad"); }
       try {
         await rpc("fib_set_questions", { p_code: code, p_key: key, p_title: $("editTitle").value, p_questions: questions });
-        $("qSummary").textContent = `Questions (${questions.length})`;
         toast("Questions saved");
         live.poke();
       } catch (err) { toast(err.message, "bad"); }
@@ -194,10 +277,12 @@
       const button = e.target.closest("[data-act], [data-remove]");
       if (!button) return;
       const act = button.dataset.act;
-      if (act === "copyJoin") return copy(joinUrl(), "Join link");
-      if (act === "hostLink") return copy(hostUrl(), "Host link (keep it private)");
+      if (act === "hostLink" || act === "end") $("menu").open = false;
+      if (act === "copyJoin") return copy(joinUrl(), "Join link copied");
+      if (act === "hostLink") return copy(hostUrl(), "Host link copied. Keep it private!");
+      if (act === "skip") return show && show.skip();
       if (act === "end" && !confirm("End the game now? Scores keep only the questions already revealed.")) return;
-      if (button.dataset.remove && !confirm(`Remove team "${button.dataset.name}"? Their answers and votes are removed too.`)) return;
+      if (button.dataset.remove && !confirm(`Remove ${button.dataset.name}?`)) return;
       button.disabled = true;
       try {
         if (act === "next") await rpc("fib_next", { p_code: code, p_key: key });

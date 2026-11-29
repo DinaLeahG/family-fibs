@@ -4,8 +4,13 @@ window.Fibs = (function () {
   const cfg = window.FAMILY_FIBS_CONFIG || {};
   const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: false } });
 
+  // Keep in sync with fib_icons() in supabase/schema.sql.
+  const ICONS = ["🦊", "🐼", "🐸", "🦁", "🐯", "🐨", "🐵", "🦄", "🐙", "🦖", "🐝", "🦉",
+                 "🐧", "🐢", "🦩", "🐳", "🍕", "🌮", "🍩", "🍉", "🚀", "🎸", "👑", "🔥"];
+
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   async function rpc(fn, args) {
     const { data, error } = await sb.rpc(fn, args);
@@ -29,6 +34,35 @@ window.Fibs = (function () {
     toastTimer = setTimeout(() => { el.className = "toast"; }, 4000);
   }
 
+  // ---------- countdown ----------
+  // The server sends how many ms are left; every [data-clock] element shows it.
+  const clock = { end: null, total: 10000, sec: null, onSecond: null, onZero: null };
+
+  function setClock(ms) {
+    if (ms == null) { clock.end = null; clock.sec = null; paintClock(); return; }
+    const end = performance.now() + ms;
+    if (clock.end == null || Math.abs(end - clock.end) > 500) clock.end = end;
+  }
+  function paintClock() {
+    const els = document.querySelectorAll("[data-clock]");
+    if (clock.end == null) { els.forEach((e) => { e.hidden = true; }); return; }
+    const left = Math.max(0, clock.end - performance.now());
+    const sec = Math.ceil(left / 1000);
+    els.forEach((e) => {
+      e.hidden = false;
+      e.style.setProperty("--p", (left / clock.total).toFixed(4));
+      e.classList.toggle("hot", sec <= 3);
+      const n = e.querySelector(".clock-num");
+      if (n.textContent !== String(sec)) n.textContent = sec;
+    });
+    if (sec !== clock.sec) {
+      clock.sec = sec;
+      if (clock.onSecond) clock.onSecond(sec);
+      if (sec === 0 && clock.onZero) clock.onZero();
+    }
+  }
+  (function frame() { if (clock.end != null) paintClock(); requestAnimationFrame(frame); })();
+
   // Keep a screen in sync with the game. Any screen that changes something
   // "pokes" the room so everyone refreshes at once; polling is the fallback.
   function watch(code, key, onState) {
@@ -38,20 +72,24 @@ window.Fibs = (function () {
       busy = true;
       try {
         const state = await rpc("fib_state", { p_code: code, p_key: key });
-        const json = JSON.stringify(state);
-        if (json !== last) { last = json; onState(state); }
+        setClock(state && state.remaining_ms != null ? state.remaining_ms : null);
+        const json = JSON.stringify(state, (k, v) => (k === "remaining_ms" ? undefined : v));
         $("offline").hidden = true;
+        if (json !== last) { last = json; onState(state); }
       } catch (e) {
+        console.error(e);
         $("offline").hidden = false;
       } finally {
         busy = false;
         if (again) { again = false; refresh(); }
       }
     }
+    // When the countdown runs out, ask the server right away (that also moves the game on).
+    clock.onZero = () => { setTimeout(refresh, 150); setTimeout(refresh, 1200); };
     const channel = sb.channel("fibs-" + code.toUpperCase())
       .on("broadcast", { event: "poke" }, refresh)
       .subscribe();
-    setInterval(refresh, 3000);
+    setInterval(refresh, 2500);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
     refresh();
     return {
@@ -65,58 +103,169 @@ window.Fibs = (function () {
 
   // ---------- shared views ----------
 
-  function questionHead(state) {
-    return `<div class="qnum">Question ${state.game.number} of ${state.game.total}</div>
-      <h2 class="prompt">${esc(state.question.prompt)}</h2>`;
+  function questionHead(s) {
+    return `<div class="qnum">${s.game.number} / ${s.game.total}</div>
+      <h2 class="prompt">${esc(s.question.prompt)}</h2>`;
   }
 
-  // Fakes first, the real answer last, revealed one after another.
-  function revealList(state) {
-    return '<ol class="reveal">' + state.reveal.map((c, i) => {
+  // Lettered answer tiles. Letters and colours match on every screen.
+  function tiles(choices, o) {
+    o = o || {};
+    const tag = o.buttons ? "button" : "div";
+    return `<div class="tiles ${o.picked ? "dim" : ""}">` + choices.map((c) =>
+      `<${tag} ${o.buttons ? `type="button" data-choice="${esc(c.id)}"` : ""} class="tile c${(c.n - 1) % 5} ${o.picked === c.id ? "picked" : ""}">
+        <span class="letter">${String.fromCharCode(64 + c.n)}</span><span class="tile-text">${esc(c.text)}</span></${tag}>`).join("") + "</div>";
+  }
+
+  // Reveal: each card pops in, then who fell for it, then the FIB / TRUTH stamp.
+  function revealTiming(n) {
+    const step = n <= 5 ? 2.4 : Math.max(1.1, 12 / n);
+    return { step, total: (n - 1) * step + 1.8 };
+  }
+  function revealList(s) {
+    const { step } = revealTiming(s.reveal.length);
+    return '<ol class="reveal">' + s.reveal.map((c, i) => {
       const voters = c.voters.length
-        ? c.voters.map((v) => `<span class="chip">${esc(v)}</span>`).join("")
-        : '<span class="muted">Nobody fell for it</span>';
-      return `<li class="reveal-card ${c.truth ? "truth" : ""}" style="animation-delay:${i * 0.6}s">
-        <div class="reveal-text">${esc(c.text)}</div>
-        <div class="reveal-by">${c.truth ? "★ The real answer" : "Fake by " + esc(c.author)}</div>
-        <div class="reveal-voters">${voters}</div>
+        ? c.voters.map((v) => `<span class="vchip">${esc(v.icon)} ${esc(v.name)}</span>`).join("")
+        : '<span class="muted">No takers</span>';
+      const stamp = c.truth ? "★ Truth" : `Fib · ${esc(c.icon)} ${esc(c.author)}`;
+      return `<li class="rv ${c.truth ? "truth" : ""}" style="--d:${(i * step).toFixed(2)}s">
+        <div class="rv-text">${esc(c.text)}</div>
+        <div class="rv-foot"><div class="rv-voters">${voters}</div><div class="rv-stamp">${stamp}</div></div>
       </li>`;
     }).join("") + "</ol>";
   }
 
-  // Scoreboard / who's-done list, depending on the stage.
-  function board(state, opts) {
-    const o = opts || {};
-    const stage = state.game.stage;
-    const teams = state.teams;
-    const myId = state.me && state.me.id;
-    const scoring = stage === "reveal" || stage === "done";
-    const doneCount = teams.filter((t) => t.done).length;
-    const title = stage === "lobby" ? `Teams (${teams.length})`
-      : stage === "write" ? `Answers in: ${doneCount}/${teams.length}`
-      : stage === "vote" ? `Votes in: ${doneCount}/${teams.length}`
-      : stage === "done" ? "Final scores" : "Scores";
-    if (!teams.length) return `<h3>${title}</h3><p class="muted">No teams yet.</p>`;
+  // Teams in score order with their rank (ties share a rank).
+  function ranks(teams) {
     let rank = 0, prev = null;
-    const rows = teams.map((t, i) => {
+    return teams.map((t, i) => {
       if (t.score !== prev) { rank = i + 1; prev = t.score; }
-      const status = stage === "write" || stage === "vote"
-        ? `<span class="status ${t.done ? "in" : ""}">${t.done ? "✓" : "…"}</span>` : "";
-      const score = stage === "lobby" ? ""
-        : `<span class="score">${t.score}${scoring && t.gained ? `<span class="gain">+${t.gained}</span>` : ""}</span>`;
-      const remove = o.host ? `<button type="button" class="x" data-remove="${esc(t.id)}" data-name="${esc(t.name)}" title="Remove team">×</button>` : "";
-      return `<li class="${t.id === myId ? "me" : ""}">
-        ${stage !== "lobby" ? `<span class="rank">${rank}</span>` : ""}
-        <span class="name">${esc(t.name)}${t.id === myId ? ' <span class="muted">(you)</span>' : ""}</span>
-        ${status}${score}${remove}</li>`;
+      return { t, rank };
+    });
+  }
+  function scoreRows(ranked, o) {
+    return ranked.map(({ t, rank }) => `<li class="${t.id === o.me ? "me" : ""}">
+      <span class="rank">${rank}</span><span class="ticon">${esc(t.icon)}</span><span class="name">${esc(t.name)}</span>
+      ${o.gains && t.gained ? `<span class="gain">+${t.gained}</span>` : ""}<span class="score">${t.score}</span></li>`).join("");
+  }
+  function scoreboard(s, o) {
+    o = o || {};
+    return `<ol class="scores" style="--d:${o.delay || 0}s">${scoreRows(ranks(s.teams), { me: o.me, gains: true })}</ol>`;
+  }
+
+  // Team icons. status: show who's in; remove: host × buttons; fresh: ids that just appeared (pop in).
+  function teamBubbles(teams, o) {
+    o = o || {};
+    return teams.map((t) => `<div class="bubble ${o.status ? (t.done ? "in" : "wait") : ""} ${o.fresh && o.fresh.has(t.id) ? "new" : ""} ${t.id === o.me ? "me" : ""}">
+      <span class="ticon">${esc(t.icon)}</span><span class="bname">${esc(t.name)}</span>
+      ${o.remove ? `<button type="button" class="x" data-remove="${esc(t.id)}" data-name="${esc(t.name)}" aria-label="Remove ${esc(t.name)}">×</button>` : ""}
+    </div>`).join("");
+  }
+
+  // ---------- ceremony: awards, then the podium ----------
+
+  function awards(s) {
+    const t = s.teams, out = [];
+    function best(field) {
+      const m = Math.max(0, ...t.map((x) => x[field] || 0));
+      return m ? { who: t.filter((x) => x[field] === m), n: m } : null;
+    }
+    const fell = best("fell"), correct = best("correct"), fooled = best("fooled");
+    if (fell) out.push({ emoji: "🎣", title: "Hook, Line & Sinker", who: fell.who, detail: `Fell for ${plural(fell.n, "fib")}` });
+    if (correct) out.push({ emoji: "🔍", title: "Truth Detective", who: correct.who, detail: `Found the truth ${plural(correct.n, "time")}` });
+    if (fooled) out.push({ emoji: "🎭", title: "Master Fibber", who: fooled.who, detail: `Fooled the room ${plural(fooled.n, "time")}` });
+    if (s.best_fib) out.push({ emoji: "🏅", title: "Fib of the Night", who: [{ name: s.best_fib.team, icon: s.best_fib.icon }],
+                               quote: s.best_fib.text, detail: plural(s.best_fib.votes, "vote") });
+    return out;
+  }
+  const whoText = (who) => who.map((w) => `${esc(w.icon)} ${esc(w.name)}`).join(" &amp; ");
+
+  function awardCard(a) {
+    return `<div class="award">
+      <div class="award-emoji">${a.emoji}</div>
+      <div class="award-title">${esc(a.title)}</div>
+      <div class="award-who">${whoText(a.who)}</div>
+      ${a.quote ? `<div class="award-quote">“${esc(a.quote)}”</div>` : ""}
+      <div class="award-detail">${esc(a.detail)}</div>
+    </div>`;
+  }
+
+  function finale(s, list, o) {
+    const ranked = ranks(s.teams);
+    const cols = [[1, "p2", 1.4], [0, "p1", 2.6], [2, "p3", 0.3]].map(([i, cls, d]) => {
+      const r = ranked[i];
+      if (!r) return `<div class="place ${cls} empty"></div>`;
+      return `<div class="place ${cls} ${r.t.id === o.me ? "me" : ""}" style="--d:${d}s">
+        <div class="pod-who"><div class="pod-icon">${esc(r.t.icon)}</div>
+          <div class="pod-name">${esc(r.t.name)}</div><div class="pod-score">${plural(r.t.score, "pt")}</div></div>
+        <div class="block">${r.rank}</div>
+      </div>`;
     }).join("");
-    return `<h3>${title}</h3><ul class="teams">${rows}</ul>`;
+    const mine = o.me ? ranked.find((r) => r.t.id === o.me) : null;
+    return `<div class="finale">
+      ${mine ? `<div class="my-place">${mine.rank === 1 ? "You won! 🎉" : `You finished #${mine.rank}`}</div>` : ""}
+      <div class="podium">${cols}</div>
+      ${ranked.length > 3 ? `<ol class="scores rest">${scoreRows(ranked.slice(3), { me: o.me })}</ol>` : ""}
+      ${list.length ? `<div class="recap">${list.map((a) => `<span class="rchip">${a.emoji} ${esc(a.title)} · ${a.who.map((w) => esc(w.icon)).join(" ")}</span>`).join("")}</div>` : ""}
+    </div>`;
   }
 
-  function winners(state) {
-    const top = state.teams.length ? state.teams[0].score : 0;
-    return state.teams.filter((t) => t.score === top).map((t) => t.name);
+  // Runs the show inside el. o: { me, host, sound, onFinale }. Returns { skip, stop }.
+  function ceremony(s, el, o) {
+    o = o || {};
+    const snd = o.sound, list = awards(s), timers = [];
+    const later = (sec, fn) => timers.push(setTimeout(fn, sec * 1000));
+    const stop = () => { timers.forEach(clearTimeout); timers.length = 0; };
+    let ended = false;
+
+    el.innerHTML = `<div class="ceremony"><div class="spot"></div>
+      ${o.host && list.length ? '<div class="row center cer-controls"><button type="button" class="link" data-act="skip">Skip to podium</button></div>' : ""}</div>`;
+    const spot = el.querySelector(".spot");
+
+    function showFinale() {
+      if (ended) return;
+      ended = true;
+      stop();
+      const ctl = el.querySelector(".cer-controls");
+      if (ctl) ctl.remove();
+      spot.innerHTML = finale(s, list, o);
+      if (snd) { snd.drumroll(2.5); later(2.6, () => snd.fanfare()); }
+      later(2.7, confetti);
+      if (o.onFinale) o.onFinale();
+    }
+
+    if (!list.length) showFinale();
+    else {
+      spot.innerHTML = '<div class="cer-title">And the awards go to…</div>';
+      if (snd) snd.drumroll(2);
+      list.forEach((a, i) => later(2.4 + i * 4.5, () => { spot.innerHTML = awardCard(a); if (snd) snd.ding(); }));
+      later(2.4 + list.length * 4.5, showFinale);
+    }
+    return { skip: showFinale, stop };
   }
 
-  return { sb, $, esc, rpc, store, recall, toast, watch, questionHead, revealList, board, winners };
+  function confetti() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const box = document.createElement("div");
+    box.className = "confetti";
+    const colors = ["#ff4f9a", "#ffc83d", "#2fe0bd", "#8f6bff", "#4aa8ff", "#ffffff"];
+    for (let i = 0; i < 150; i++) {
+      const p = document.createElement("i");
+      p.style.left = Math.random() * 100 + "vw";
+      p.style.background = colors[i % colors.length];
+      p.style.setProperty("--x", (Math.random() * 30 - 15).toFixed(1) + "vw");
+      p.style.setProperty("--r", Math.round(Math.random() * 1080 - 540) + "deg");
+      p.style.animationDuration = (2.6 + Math.random() * 2.4).toFixed(2) + "s";
+      p.style.animationDelay = (Math.random() * 0.8).toFixed(2) + "s";
+      box.appendChild(p);
+    }
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 6500);
+  }
+
+  return {
+    sb, $, esc, plural, rpc, store, recall, toast, watch, clock, ICONS,
+    questionHead, tiles, revealList, revealTiming, scoreboard, teamBubbles, ceremony, confetti
+  };
 })();

@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#120a2a">
   <title>Family Fibs</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=1">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <main class="wrap">
@@ -14,63 +15,100 @@
       <div class="brand">Family <b>Fibs</b></div>
       <div class="meta" id="meta"></div>
     </header>
+    <div class="clock bar" data-clock hidden><span class="clock-num"></span><div class="clock-track"></div></div>
     <div class="offline" id="offline" hidden>Reconnecting…</div>
 
-    <section class="card" id="joinCard" hidden>
-      <h1>Join the game</h1>
-      <p class="muted">One device per team. Enter the code from the host.</p>
+    <section class="panel" id="joinCard" hidden>
       <form id="joinForm">
-        <label>Game code<input id="joinCode" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" required></label>
-        <label>Team name<input id="joinName" maxlength="30" autocomplete="off" required></label>
-        <button class="primary" type="submit">Join</button>
+        <input id="joinCode" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE" aria-label="Game code" required>
+        <input id="joinName" maxlength="30" autocomplete="off" placeholder="Team name" aria-label="Team name" required>
+        <div class="icon-grid" id="iconGrid" role="group" aria-label="Team icon"></div>
+        <button class="btn primary xl block" type="submit">Join</button>
       </form>
     </section>
 
-    <section class="card" id="main" hidden></section>
-    <section class="card" id="board" hidden></section>
-    <p class="foot" id="leave" hidden><button type="button" class="ghost" id="leaveBtn" style="color:inherit">Leave game</button></p>
+    <section class="panel" id="main" hidden></section>
+    <section class="panel" id="board" hidden></section>
+    <p class="foot" id="leave" hidden><button type="button" class="link" id="leaveBtn">Leave game</button></p>
   </main>
   <div class="toast" id="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
-  <script src="config.js?v=1"></script>
-  <script src="common.js?v=1"></script>
+  <script src="config.js?v=2"></script>
+  <script src="common.js?v=2"></script>
   <script>
   (function () {
     "use strict";
-    const { $, esc, rpc, store, recall, toast, watch, questionHead, revealList, board, winners } = window.Fibs;
+    const F = window.Fibs;
+    const { $, esc, rpc, store, recall, toast, watch, ICONS } = F;
     const params = new URLSearchParams(location.search);
     let code = (params.get("g") || "").toUpperCase();
     let team = code ? recall("fibs-team-" + code) : null;
-    let live = null, mainKey = null, state = null;
+    let live = null, mainKey = null, state = null, show = null;
+    let editing = false, editingQ = null;
+    let pickedIcon = null, taken = new Set();
+
+    // ---------- join ----------
+    function paintIcons() {
+      $("iconGrid").innerHTML = ICONS.map((ic) =>
+        `<button type="button" data-icon="${ic}" class="${ic === pickedIcon ? "on" : ""}" ${taken.has(ic) ? "disabled" : ""} aria-pressed="${ic === pickedIcon}">${ic}</button>`).join("");
+    }
+    function pickFree() {
+      if (pickedIcon && !taken.has(pickedIcon)) return;
+      const free = ICONS.filter((i) => !taken.has(i));
+      pickedIcon = free[Math.floor(Math.random() * free.length)] || null;
+    }
+    // Grey out icons other teams already have.
+    async function lookup() {
+      const c = $("joinCode").value.trim().toUpperCase();
+      taken = new Set();
+      if (c.length === 4) {
+        try {
+          const s = await rpc("fib_state", { p_code: c, p_key: null });
+          if (s) s.teams.forEach((t) => taken.add(t.icon));
+          else toast("No game with that code", "bad");
+        } catch (e) {}
+      }
+      pickFree();
+      paintIcons();
+    }
+    $("joinCode").addEventListener("input", lookup);
+    $("iconGrid").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-icon]");
+      if (!b || b.disabled) return;
+      pickedIcon = b.dataset.icon;
+      paintIcons();
+    });
 
     function showJoin(message) {
       $("joinCard").hidden = false;
       $("main").hidden = $("board").hidden = $("leave").hidden = true;
       $("meta").innerHTML = "";
       $("joinCode").value = code;
+      lookup();
       (code ? $("joinName") : $("joinCode")).focus();
       if (message) toast(message, "bad");
     }
 
     $("joinForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const button = e.target.querySelector("button");
+      const button = e.target.querySelector("button[type=submit]");
       const c = $("joinCode").value.trim().toUpperCase();
+      if (!pickedIcon) return toast("Pick an icon", "bad");
       button.disabled = true;
       try {
-        const t = await rpc("fib_join", { p_code: c, p_name: $("joinName").value });
+        const t = await rpc("fib_join", { p_code: c, p_name: $("joinName").value, p_icon: pickedIcon });
         code = c;
         team = { key: t.team_key, name: t.name };
         store("fibs-team-" + code, team);
         history.replaceState(null, "", "?g=" + code);
         start(true);
-      } catch (err) { toast(err.message, "bad"); }
+      } catch (err) { toast(err.message, "bad"); lookup(); }
       finally { button.disabled = false; }
     });
 
     $("leaveBtn").addEventListener("click", () => {
-      if (!confirm("Leave this game on this device? Your team stays on the scoreboard, but you'd have to join as a new team.")) return;
+      if (!confirm("Leave this game on this device? You'd have to join as a new team.")) return;
       store("fibs-team-" + code, null);
       location.href = location.pathname;
     });
@@ -83,71 +121,103 @@
       if (justJoined) live.poke();
     }
 
+    // Answer typed but not sent when time runs out? Send it with a second to spare.
+    F.clock.onSecond = (n) => {
+      if (n !== 1 || !state || state.game.stage !== "write") return;
+      const input = $("answerInput");
+      if (input && input.value.trim() && input.value.trim() !== (state.my_answer || "")) submitAnswer();
+    };
+
+    // ---------- game ----------
     function render(s) {
       state = s;
       if (!s) { store("fibs-team-" + code, null); team = null; return showJoin("That game no longer exists."); }
       if (s.role !== "team") { store("fibs-team-" + code, null); team = null; return showJoin("Your team isn't in this game anymore. Join again."); }
-      const g = s.game;
-      $("meta").innerHTML = `<span class="pill">${esc(g.code)}</span><span class="pill gold">${esc(s.me.name)}</span>`;
-      document.title = (g.title || "Family Fibs");
-      $("board").innerHTML = board(s);
+      const g = s.game, stage = g.stage;
+      const me = s.teams.find((t) => t.id === s.me.id) || { score: 0, gained: 0 };
+      // During the reveal, hold back this round's points until the animation shows them.
+      const shown = stage === "reveal" ? me.score - me.gained : me.score;
+      $("meta").innerHTML = `<span class="pill">${esc(s.me.icon)} ${esc(s.me.name)}${stage === "lobby" ? "" : ` · ${shown}`}</span>`;
+      document.title = g.title || "Family Fibs";
+
+      if (s.question && editingQ !== s.question.id) { editing = false; editingQ = s.question.id; }
 
       // Only rebuild the main card when something in it changed, so typing isn't interrupted.
-      const key = JSON.stringify([g.stage, s.question && s.question.id, s.my_answer, s.my_vote, s.choices, s.reveal]);
-      if (key === mainKey) return;
-      mainKey = key;
-      const main = $("main");
+      const key = JSON.stringify([stage, s.question && s.question.id, s.my_answer, s.my_vote, s.choices, s.reveal, editing, stage === "done" ? s.teams : 0]);
+      if (key !== mainKey) { mainKey = key; buildMain(s, me); }
+      buildBoard(s);
+    }
 
-      if (g.stage === "lobby") {
-        main.innerHTML = `<h1>${esc(g.title || "You're in!")}</h1>
-          <p>You're playing as <strong>${esc(s.me.name)}</strong>.</p>
-          <p class="muted">Waiting for the host to start. Each round: write a believable fake answer, then try to spot the real one.</p>`;
-      } else if (g.stage === "write") {
-        main.innerHTML = questionHead(s) + `
-          <form id="answerForm">
-            <label>Your fake answer<input id="answerInput" maxlength="100" autocomplete="off" value="${esc(s.my_answer || "")}" placeholder="Make it believable…" required></label>
-            <button class="primary" type="submit">${s.my_answer ? "Update answer" : "Send answer"}</button>
-          </form>
-          <p class="hint ${s.my_answer ? "sent" : "muted"}">${s.my_answer
-            ? "✓ Sent. You can change it until the host closes answers."
-            : "You get a point for every team that picks your fake."}</p>`;
-        $("answerForm").addEventListener("submit", submitAnswer);
-        if (!s.my_answer) $("answerInput").focus();
-      } else if (g.stage === "vote") {
-        main.innerHTML = questionHead(s) +
-          '<p class="muted hint">Which one is the real answer? +2 if you\'re right. You can change your pick until the reveal.</p>' +
-          '<div class="choices">' + s.choices.map((c) =>
-            `<button type="button" class="choice ${s.my_vote === c.id ? "picked" : ""}" data-choice="${esc(c.id)}">${esc(c.text)}</button>`).join("") +
-          "</div>";
-      } else if (g.stage === "reveal") {
-        const mine = s.teams.find((t) => t.id === s.me.id);
-        main.innerHTML = questionHead(s) +
-          (mine ? `<p class="gained">${mine.gained ? `+${mine.gained} this round!` : "No points this round."}</p>` : "") +
-          revealList(s);
-      } else if (g.stage === "done") {
-        const w = winners(s);
-        const me = s.teams.find((t) => t.id === s.me.id);
-        main.innerHTML = `<h3>Game over</h3>
-          <div class="big-win">🏆 ${esc(w.join(" & ") || "Nobody")}</div>
-          <p class="muted">${w.includes(s.me.name) ? "You won!" : me ? `You finished with ${me.score} point${me.score === 1 ? "" : "s"}.` : ""}</p>`;
+    function buildMain(s, me) {
+      const stage = s.game.stage, main = $("main");
+      if (show && stage !== "done") { show.stop(); show = null; }
+
+      if (stage === "lobby") {
+        main.innerHTML = `<div class="hero">
+          <div class="hero-icon">${esc(s.me.icon)}</div>
+          <h1>${esc(s.me.name)}</h1>
+          <p class="muted waiting">Waiting for the host</p></div>`;
+      } else if (stage === "write") {
+        if (s.my_answer && !editing) {
+          main.innerHTML = F.questionHead(s) + `<div class="locked"><div class="check">✓</div>
+            <div class="my-fib">“${esc(s.my_answer)}”</div>
+            <button type="button" class="link" data-act="edit">Change it</button></div>`;
+        } else {
+          main.innerHTML = F.questionHead(s) + `<form id="answerForm">
+            <input id="answerInput" maxlength="100" autocomplete="off" value="${esc(s.my_answer || "")}" placeholder="Your fake answer" aria-label="Your fake answer" required>
+            <button class="btn primary xl block" type="submit">Send</button></form>`;
+          $("answerForm").addEventListener("submit", submitAnswer);
+          $("answerInput").focus();
+        }
+      } else if (stage === "vote") {
+        main.innerHTML = F.questionHead(s) + F.tiles(s.choices, { buttons: true, picked: s.my_vote });
+      } else if (stage === "reveal") {
+        const total = F.revealTiming(s.reveal.length).total;
+        main.innerHTML = `<div class="gain-big ${me.gained ? "" : "zero"}" style="--d:${total.toFixed(2)}s">${me.gained ? "+" + me.gained : "No points this time"}</div>` +
+          F.questionHead(s) + F.revealList(s);
+      } else if (stage === "done") {
+        if (show) show.stop();
+        show = F.ceremony(s, main, { me: s.me.id });
       }
     }
 
+    function buildBoard(s) {
+      const stage = s.game.stage, board = $("board");
+      board.hidden = stage === "done";
+      if (stage === "lobby") {
+        board.innerHTML = `<div class="bubbles small">${F.teamBubbles(s.teams, { me: s.me.id })}</div>`;
+      } else if (stage === "write" || stage === "vote") {
+        const done = s.teams.filter((t) => t.done).length;
+        board.innerHTML = `<div class="side-title">${done} / ${s.teams.length} in</div>
+          <div class="bubbles small">${F.teamBubbles(s.teams, { status: true, me: s.me.id })}</div>`;
+      } else if (stage === "reveal") {
+        const html = F.scoreboard(s, { me: s.me.id, delay: F.revealTiming(s.reveal.length).total + 0.6 });
+        if (board.dataset.key !== s.question.id) { board.dataset.key = s.question.id; board.innerHTML = html; }
+        return;
+      }
+      board.dataset.key = "";
+    }
+
     async function submitAnswer(e) {
-      e.preventDefault();
-      const button = e.target.querySelector("button");
+      if (e) e.preventDefault();
+      const input = $("answerInput");
+      if (!input) return;
+      const button = $("answerForm").querySelector("button");
       button.disabled = true;
       try {
-        await rpc("fib_answer", { p_code: code, p_key: team.key, p_text: $("answerInput").value });
+        await rpc("fib_answer", { p_code: code, p_key: team.key, p_text: input.value });
+        editing = false;
         live.poke();
       } catch (err) { toast(err.message, "bad"); }
       button.disabled = false;
     }
 
     $("main").addEventListener("click", async (e) => {
+      if (e.target.closest("[data-act=edit]")) { editing = true; mainKey = null; render(state); return; }
       const button = e.target.closest("[data-choice]");
       if (!button) return;
-      document.querySelectorAll(".choice").forEach((b) => b.classList.toggle("picked", b === button));
+      document.querySelectorAll(".tile").forEach((b) => b.classList.toggle("picked", b === button));
+      button.closest(".tiles").classList.add("dim");
       try {
         await rpc("fib_vote", { p_code: code, p_key: team.key, p_choice: button.dataset.choice });
         live.poke();

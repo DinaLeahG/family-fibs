@@ -2,11 +2,26 @@
 
 A family bluffing game for the party: teams write fake answers to questions about the family, then vote for the one they think is real.
 
+## How a round works
+
+1. The question shows on the big screen (host page). Each team types a fake answer on its phone.
+2. When the host locks answers, or every team is in, a 10-second countdown runs, then voting opens.
+3. Teams pick the answer they think is real (the same lettered tiles show on the big screen). Votes close with the same countdown.
+4. The reveal: each fake gets stamped with who wrote it and who fell for it, then the truth.
+
+**Points:** 5 for finding the truth, 3 for every team your fib fools.
+
+At the end, an awards ceremony (Hook, Line & Sinker · Truth Detective · Master Fibber · Fib of the Night) and a podium.
+
+Music and sound effects play on the host screen only (toggle in the header). They are generated in the browser, so there are no audio files.
+
 ## Project structure
 
 | Path | What it is |
 |---|---|
-| `index.html` | Team page: join with the game code, answer, vote, see the reveal |
-| `host.html` | Host page: create a game with questions, run each round |
-| `common.js`, `styles.css`, `config.js` | Shared code, styles, Supabase settings |
-| `supabase/schema.sql` | Database tables and game functions (run once in the Supabase SQL Editor) |
+| `index.html` | Team page: join with the game code and an icon, answer, vote, see the reveal |
+| `host.html` | Host page (the big screen): create a game, run each round, the ceremony |
+| `common.js` | Shared code: Supabase calls, live sync, countdown, shared views, ceremony |
+| `sound.js` | Music and sound effects (Web Audio) |
+| `styles.css`, `config.js` | Styles, Supabase settings |
+| `supabase/schema.sql` | Database tables and game functions (run in the Supabase SQL Editor; re-running deletes all games) |
