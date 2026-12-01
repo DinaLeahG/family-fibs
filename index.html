@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
   <main class="wrap">
@@ -48,8 +48,8 @@
   <div class="toast" id="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
-  <script src="config.js?v=16"></script>
-  <script src="common.js?v=16"></script>
+  <script src="config.js?v=17"></script>
+  <script src="common.js?v=18"></script>
   <script>
   (function () {
     "use strict";
@@ -209,7 +209,7 @@
       // Only rebuild the main card when something in it changed, so typing isn't interrupted.
       if (stage === "done") editingTeam = false;
       $("editTeamBtn").hidden = stage === "done" || editingTeam;
-      const key = JSON.stringify([stage, s.me, s.question && s.question.id, s.my_answer, s.my_vote, s.choices, s.reveal, editing, editingTeam, stage === "done" ? s.teams : 0]);
+      const key = JSON.stringify([stage, s.me, s.question && s.question.id, s.my_answer, s.my_truth, s.my_vote, s.choices, s.reveal, editing, editingTeam, stage === "done" ? s.teams : 0]);
       if (key !== mainKey) { mainKey = key; buildMain(s, me); }
       buildBoard(s);
     }
@@ -256,8 +256,13 @@
           <h1>${esc(s.me.name)}</h1>
           <p class="muted waiting">Waiting for the host</p></div>
           <div class="here"><div class="side-title" id="hereTitle"></div><div class="bubbles small" id="hereTeams"></div></div>`;
-      } else if (stage === "write") {
-        if (s.my_answer && !editing) {
+      } else if (stage === "write" || (stage === "vote" && s.my_truth)) {
+        if (s.my_truth) {
+          // They typed the real answer: points banked, answer locked, no vote this round.
+          main.innerHTML = F.questionHead(s) + `<div class="locked knew"><div class="check">🎯</div>
+            <div class="my-fib">“${esc(s.my_answer)}” is the real answer!</div>
+            <p class="muted">You know your family! +${(s.points || {}).truth || 5} points, and you sit out the vote this round. Shh, don't tell!</p></div>`;
+        } else if (s.my_answer && !editing) {
           main.innerHTML = F.questionHead(s) + `<div class="locked"><div class="check">✓</div>
             <div class="my-fib">“${esc(s.my_answer)}”</div>
             <button type="button" class="link" data-act="edit">Change it</button></div>`;

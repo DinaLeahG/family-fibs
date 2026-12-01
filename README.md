@@ -11,6 +11,8 @@ A family bluffing game for the party: teams write fake answers to questions abou
 
 **Points:** 10 for every team your fib fools (the point of the game!), 5 for finding the truth.
 
+**Same answers:** a team that types the real answer gets the 5 truth points right away, can't change its answer, and skips voting (its answer is never shown as a choice). Fibs that match another team's (ignoring capitals and punctuation) show as one choice, and every team that wrote it gets the 10 points when someone picks it.
+
 At the end, two awards (Truth Detective: most truths picked · Fib of the Night: most fibs picked by others) and a podium.
 
 Music and sound effects play on the host screen only (toggle in the header). They are generated in the browser, so there are no audio files.

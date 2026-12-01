@@ -267,9 +267,18 @@ button.tile:active { transform: scale(.98); }
   border: 1px dashed var(--line); border-radius: 16px; opacity: 0; animation: rise .5s var(--bounce) var(--d) forwards;
 }
 .rv-missed-label { font-weight: 800; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
-.mchip { background: var(--faint); border-radius: 99px; padding: 5px 12px; font-weight: 600; font-size: 15px; color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .3); }
-.mchip .mby { text-decoration: none; display: inline-block; margin-left: 2px; }
+.mchip { background: var(--faint); border-radius: 99px; padding: 5px 12px; font-weight: 600; font-size: 15px; color: var(--muted); }
+.mchip .mtext { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .3); }
+.mchip .mby { display: inline-block; margin-left: 4px; color: #fff; font-weight: 700; }
 .rv.truth .rv-stamp { color: var(--gold); }
+/* The fib's owner: the big moment of each card. */
+.rv-stamp { font-size: 17px; text-transform: none; letter-spacing: .01em; }
+.rv-owner { text-transform: none; font-weight: 700; }
+.rv-pts { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 8px; }
+.rv-stamp .rv-pts { background: rgba(255, 79, 154, .2); }
+.rv.truth .rv-stamp .rv-pts { background: rgba(255, 200, 61, .2); }
+.wide .rv-stamp { font-size: clamp(18px, 1.7vw, 24px); }
+.wide .reveal.cols3 .rv-stamp { font-size: 17px; }
 
 /* ---------- scoreboard ---------- */
 .scores { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; opacity: 0; animation: fade .5s ease var(--d, 0s) forwards; }
@@ -429,3 +438,13 @@ button.tile:active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 }
+
+/* ---------- rules card overlay (host lobby) ---------- */
+.rules-overlay { position: fixed; inset: 0; z-index: 50; background: var(--bg); animation: fadeIn .25s ease both; }
+.rules-overlay iframe { width: 100%; height: 100%; border: 0; display: block; }
+@keyframes fadeIn { from { opacity: 0; } }
+
+/* ---------- typed the real answer ---------- */
+.locked.knew .check { background: var(--gold); color: var(--dark); }
+.locked.knew p { margin: 6px 0 0; }
+.rv-knew { margin: 6px 0 2px; font-weight: 700; color: var(--gold); }

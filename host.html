@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
   <main class="wrap wide">
@@ -44,12 +44,13 @@
     </div>
   </main>
   <div class="toast" id="toast" role="status"></div>
+  <div class="rules-overlay" id="rules" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="config.js?v=16"></script>
-  <script src="common.js?v=16"></script>
-  <script src="sound.js?v=16"></script>
+  <script src="config.js?v=17"></script>
+  <script src="common.js?v=18"></script>
+  <script src="sound.js?v=17"></script>
   <script>
   (function () {
     "use strict";
@@ -177,7 +178,7 @@
             <div class="qr" id="qr"></div>
           </div>
           <div class="lobby-teams"><div class="bubbles" id="bubbles"></div></div>
-          <div class="row center"><button class="btn gold xl" data-act="next" id="startBtn">Start game</button></div>
+          <div class="row center"><button type="button" class="btn xl" data-act="rules">📖 How to play</button><button class="btn gold xl" data-act="next" id="startBtn">Start game</button></div>
           <div class="questions">
             <button type="button" class="link" data-act="editQs" id="qSummary"></button>
             <div id="qEditor" hidden></div>
@@ -330,6 +331,17 @@
       } catch (err) { toast(err.message, "bad"); }
     }
 
+    // The rules card (rules.html) shown full screen over the lobby; its ✕ or Esc closes it.
+    function openRules() {
+      $("rules").innerHTML = '<iframe src="rules.html" title="How to play"></iframe>';
+      $("rules").hidden = false;
+      const frame = $("rules").firstChild;
+      frame.addEventListener("load", () => frame.contentWindow.focus());
+    }
+    function closeRules() { $("rules").hidden = true; $("rules").innerHTML = ""; }
+    window.addEventListener("message", (e) => { if (e.data === "fibs:close-rules") closeRules(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("rules").hidden) closeRules(); });
+
     document.addEventListener("click", async (e) => {
       const button = e.target.closest("[data-act], [data-remove]");
       if (!button) return;
@@ -338,6 +350,7 @@
       if (act === "copyJoin") return copy(joinUrl(), "Join link copied");
       if (act === "hostLink") return copy(hostUrl(), "Host link copied. Keep it private!");
       if (act === "skip") return show && show.skip();
+      if (act === "rules") return openRules();
       if (act === "editQs") return openEditor();
       if (act === "hideQs") return closeEditor();
       // On the reveal, the first press shows the standings; the next one moves the game on.

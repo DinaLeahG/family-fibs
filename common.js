@@ -144,14 +144,21 @@ window.Fibs = (function () {
     return `<span class="vicons">${voters.map((v) => `<span title="${esc(v.name)}" aria-label="${esc(v.name)}">${esc(v.icon)}</span>`).join("")}</span>`;
   }
 
+  // Who wrote it: "🐨 Koalas", or "🐨 Koalas & 🦊 Foxes" when teams wrote the same fib.
+  const byline = (authors) => authors.map((a) => `${esc(a.icon)} ${esc(a.name)}`).join(" &amp; ");
+
   function revealList(s) {
     const plan = revealPlan(s.reveal), pts = s.points || { truth: 5, fool: 10 };
     const card = (c, d) => {
+      // The owner of each fib, big and clear: "Fib by 🐨 Koalas · +50". Shared fibs pay every writer.
+      const each = c.authors.length > 1 ? " each" : "";
       const stamp = c.truth
-        ? `★ Truth${c.voters.length ? ` · +${pts.truth} each` : ""}`
-        : `Fib · ${esc(c.icon)} ${esc(c.author)} · +${c.voters.length * pts.fool}`;
+        ? `★ The truth${c.voters.length || c.authors.length ? ` <span class="rv-pts">+${pts.truth} each</span>` : ""}`
+        : `Fib by <span class="rv-owner">${byline(c.authors)}</span> <span class="rv-pts">+${c.voters.length * pts.fool}${each}</span>`;
+      // Teams that typed the real answer get a shout-out on the truth card.
+      const knew = c.truth && c.authors.length ? `<div class="rv-knew">🎯 Knew it: ${byline(c.authors)}</div>` : "";
       return `<li class="rv ${c.truth ? "truth" : ""}" style="--d:${d.toFixed(2)}s">
-        <div class="rv-text">${esc(c.text)}</div>
+        <div class="rv-text">${esc(c.text)}</div>${knew}
         <div class="rv-foot"><div class="rv-voters">${voterRow(c.voters)}</div><div class="rv-stamp">${stamp}</div></div>
       </li>`;
     };
@@ -159,7 +166,7 @@ window.Fibs = (function () {
     plan.items.forEach((it) => {
       if (it.kind === "missed") {
         html += `<div class="rv-missed" style="--d:0s"><span class="rv-missed-label">No takers</span>` +
-          it.list.map((c) => `<span class="mchip">${esc(c.text)} <span class="mby">${esc(c.icon)}</span></span>`).join("") + "</div>";
+          it.list.map((c) => `<span class="mchip"><span class="mtext">${esc(c.text)}</span> <span class="mby">${byline(c.authors)}</span></span>`).join("") + "</div>";
       }
     });
     const hits = plan.items.filter((it) => it.kind === "hit");
@@ -274,11 +281,11 @@ window.Fibs = (function () {
     }
     // Two awards: the team that picked the truth most, and the team whose fibs got picked most.
     const correct = best("correct"), fooled = best("fooled");
-    if (correct) out.push({ emoji: "🔍", title: "Truth Detective", who: correct.who, detail: `Picked the truth ${plural(correct.n, "time")}` });
+    if (correct) out.push({ emoji: "🔍", title: "Truth Detective", who: correct.who, detail: `Found the truth ${plural(correct.n, "time")}` });
     if (fooled) {
       // Quote their best fib if it was the night's most-picked one.
-      const bf = s.best_fib, quote = bf && fooled.who.some((w) => w.name === bf.team) ? bf.text : null;
-      out.push({ emoji: "🎭", title: "Fib of the Night", who: fooled.who, quote, detail: `Their fibs were picked ${plural(fooled.n, "time")}` });
+      const bf = s.best_fib, quote = bf && fooled.who.some((w) => (bf.teams || []).includes(w.name)) ? bf.text : null;
+      out.push({ emoji: "⭐", title: "Fib of the Night", who: fooled.who, quote, detail: `Their fibs were picked ${plural(fooled.n, "time")}` });
     }
     return out;
   }
