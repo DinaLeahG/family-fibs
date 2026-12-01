@@ -32,8 +32,8 @@
       <h1>New game</h1>
       <form id="createForm">
         <input id="createTitle" maxlength="80" placeholder="Game name (optional)" aria-label="Game name">
-        <label>Questions · <span style="font-weight:400">question | real answer, one per line</span>
-          <textarea id="createQuestions" placeholder="What was Grandpa's first job? | Milkman&#10;What did Aunt Leah name her first car? | Blue Beetle"></textarea>
+        <label>Questions · <span style="font-weight:400">question | real answer | 3 fake answers, one per line (number answers get fakes on their own)</span>
+          <textarea id="createQuestions" placeholder="What was Grandpa's first job? | Milkman | Lion tamer | Barber | Bus driver&#10;What did Aunt Leah name her first car? | Blue Beetle | The Tank | Rosie | Old Faithful&#10;How many bones did Josh break? | 4"></textarea>
         </label>
         <div class="row end"><button class="btn gold xl" type="submit">Create game</button></div>
       </form>
@@ -71,26 +71,57 @@
     const joinShort = () => new URL(".", location.href).toString().replace(/^https?:\/\//, "").replace(/\/$/, "");
     const hostUrl = () => new URL("host.html?g=" + code + "#k=" + key, location.href).toString();
 
-    // "question | answer" or "question<TAB>answer" per line.
+    // House fibs: enough to make up 4 choices even when no team fib is shown.
+    const FAKES_WANTED = 3;
+    const norm = (t) => t.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+
+    // A number answer ("4", "4 bones", "1998") gets nearby numbers as fakes: "3 bones", "6 bones"…
+    function numberFakes(answer, have, count) {
+      const m = answer.match(/^(\D*?)(\d{1,7})(\D*)$/);
+      if (!m) return [];
+      const n = +m[2], taken = new Set([answer, ...have].map(norm)), out = [];
+      const steps = [1, -1, 2, -2, 3, -3, 4, 5].sort(() => Math.random() - 0.5);
+      for (const step of steps) {
+        if (out.length >= count) break;
+        const v = n + step, text = m[1] + v + m[3];
+        if (v < 0 || taken.has(norm(text))) continue;
+        taken.add(norm(text)); out.push(text);
+      }
+      return out;
+    }
+
+    // One question per line: "question | real answer | fake | fake | fake" (fakes optional).
+    // Tabs work instead of "|" (columns pasted from a spreadsheet).
     function parseQuestions(text) {
       const out = [];
       const lines = text.split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
-        const cut = line.includes("\t") ? line.indexOf("\t") : line.lastIndexOf("|");
-        const prompt = cut > 0 ? line.slice(0, cut).trim() : "";
-        const answer = cut > 0 ? line.slice(cut + 1).trim() : "";
+        const parts = line.split(line.includes("|") ? "|" : "\t").map((p) => p.trim()).filter(Boolean);
+        const [prompt, answer, ...fakes] = parts;
         if (!prompt || !answer) throw new Error(`Line ${i + 1} needs a question and an answer, separated by |`);
         if (prompt.length > 300) throw new Error(`Line ${i + 1}: question is over 300 characters`);
         if (answer.length > 100) throw new Error(`Line ${i + 1}: answer is over 100 characters`);
-        out.push({ prompt, answer });
+        if (fakes.some((f) => f.length > 100)) throw new Error(`Line ${i + 1}: a fake answer is over 100 characters`);
+        if (fakes.length > 10) throw new Error(`Line ${i + 1}: 10 fake answers at most`);
+        if (fakes.some((f) => norm(f) === norm(answer))) throw new Error(`Line ${i + 1}: a fake answer is the same as the real one`);
+        if (fakes.length < FAKES_WANTED) fakes.push(...numberFakes(answer, fakes, FAKES_WANTED - fakes.length));
+        out.push({ prompt, answer, fakes, line: i + 1 });
       }
       if (!out.length) throw new Error("Add at least one question");
       if (out.length > 100) throw new Error("100 questions at most");
       return out;
     }
-    const questionsText = (qs) => qs.map((q) => q.prompt + " | " + q.answer).join("\n");
+    const questionsText = (qs) => qs.map((q) => [q.prompt, q.answer, ...(q.fakes || [])].join(" | ")).join("\n");
+
+    // Not an error, but a heads-up: these questions may show fewer than 4 choices.
+    function warnFewFakes(questions) {
+      const short = questions.filter((q) => q.fakes.length < FAKES_WANTED).map((q) => q.line);
+      if (!short.length) return;
+      const where = short.length > 6 ? `${short.length} questions` : `Line${short.length > 1 ? "s" : ""} ${short.join(", ")}`;
+      toast(`${where}: add ${FAKES_WANTED} fake answers each (| fake | fake | fake) so there are always 4 choices`, "bad");
+    }
 
     async function copy(text, what) {
       try { await navigator.clipboard.writeText(text); toast(what); }
@@ -124,6 +155,7 @@
         store("fibs-host-" + code, key);
         history.replaceState(null, "", "?g=" + code + "#k=" + key);
         start();
+        warnFewFakes(questions);
       } catch (err) { toast(err.message, "bad"); }
       finally { button.disabled = false; }
     });
@@ -326,6 +358,7 @@
       try {
         await rpc("fib_set_questions", { p_code: code, p_key: key, p_title: $("editTitle").value, p_questions: questions });
         toast("Questions saved");
+        warnFewFakes(questions);
         closeEditor();
         live.poke();
       } catch (err) { toast(err.message, "bad"); }

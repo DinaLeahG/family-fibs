@@ -146,6 +146,8 @@ window.Fibs = (function () {
 
   // Who wrote it: "🐨 Koalas", or "🐨 Koalas & 🦊 Foxes" when teams wrote the same fib.
   const byline = (authors) => authors.map((a) => `${esc(a.icon)} ${esc(a.name)}`).join(" &amp; ");
+  // House fibs (the host's fakes, added to make up 4 choices) have no team behind them.
+  const writer = (c) => (c.house ? "🏠 House fib" : byline(c.authors));
 
   function revealList(s) {
     const plan = revealPlan(s.reveal), pts = s.points || { truth: 5, fool: 10 };
@@ -154,6 +156,7 @@ window.Fibs = (function () {
       const each = c.authors.length > 1 ? " each" : "";
       const stamp = c.truth
         ? `★ The truth${c.voters.length || c.authors.length ? ` <span class="rv-pts">+${pts.truth} each</span>` : ""}`
+        : c.house ? `<span class="rv-owner">🏠 House fib</span>`
         : `Fib by <span class="rv-owner">${byline(c.authors)}</span> <span class="rv-pts">+${c.voters.length * pts.fool}${each}</span>`;
       // Teams that typed the real answer get a shout-out on the truth card.
       const knew = c.truth && c.authors.length ? `<div class="rv-knew">🎯 Knew it: ${byline(c.authors)}</div>` : "";
@@ -166,7 +169,7 @@ window.Fibs = (function () {
     plan.items.forEach((it) => {
       if (it.kind === "missed") {
         html += `<div class="rv-missed" style="--d:0s"><span class="rv-missed-label">No takers</span>` +
-          it.list.map((c) => `<span class="mchip"><span class="mtext">${esc(c.text)}</span> <span class="mby">${byline(c.authors)}</span></span>`).join("") + "</div>";
+          it.list.map((c) => `<span class="mchip"><span class="mtext">${esc(c.text)}</span> <span class="mby">${writer(c)}</span></span>`).join("") + "</div>";
       }
     });
     const hits = plan.items.filter((it) => it.kind === "hit");
