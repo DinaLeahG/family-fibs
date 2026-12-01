@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#120a2a">
+  <title>How to Play · Family Fibs</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Figtree:wght@400;600;700;800&display=swap">
+  <style>
+    :root {
+      --bg: #120a2a; --ink: #fff; --muted: rgba(255,255,255,.68);
+      --line: rgba(255,255,255,.14); --panel: rgba(255,255,255,.06);
+      --pink: #ff4f9a; --gold: #ffc83d; --teal: #2fe0bd; --violet: #8f6bff; --blue: #4aa8ff;
+      --display: "Fredoka", system-ui, sans-serif;
+      --body: "Figtree", system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      font-family: var(--body); color: var(--ink); background: var(--bg);
+      min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+      padding: clamp(16px, 3vw, 40px); -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    }
+    body::before {
+      content: ""; position: fixed; inset: -20%; z-index: -1;
+      background:
+        radial-gradient(40% 35% at 15% 10%, rgba(255,79,154,.32), transparent 70%),
+        radial-gradient(35% 30% at 85% 20%, rgba(143,107,255,.38), transparent 70%),
+        radial-gradient(45% 40% at 50% 100%, rgba(47,224,189,.16), transparent 70%),
+        var(--bg);
+      animation: drift 26s ease-in-out infinite alternate;
+    }
+    @keyframes drift { to { transform: translate(3%, -2%) rotate(3deg); } }
+
+    .card {
+      width: min(1180px, 100%);
+      background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
+      border: 1px solid var(--line); border-radius: 32px;
+      padding: clamp(22px, 4vw, 52px);
+      box-shadow: 0 30px 80px rgba(0,0,0,.35);
+      display: grid; gap: clamp(18px, 2.6vw, 32px);
+      animation: pop .7s cubic-bezier(.2,.9,.3,1.4) both;
+    }
+    @keyframes pop { from { opacity: 0; transform: scale(.94) translateY(12px); } }
+
+    .card { position: relative; }
+    .close {
+      position: absolute; top: clamp(12px, 1.6vw, 20px); right: clamp(12px, 1.6vw, 20px);
+      width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line);
+      background: rgba(255,255,255,.1); color: var(--ink); font: 700 22px var(--body);
+      cursor: pointer; display: grid; place-items: center; transition: transform .2s, background .2s;
+    }
+    .close:hover { background: var(--pink); transform: rotate(90deg); }
+    .close:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
+    header { text-align: center; display: grid; gap: 8px; }
+    .eyebrow { font: 800 clamp(13px, 1.3vw, 17px) var(--body); letter-spacing: .2em; text-transform: uppercase; color: var(--teal); }
+    h1 { margin: 0; font: 700 clamp(40px, 6.4vw, 84px)/1 var(--display); letter-spacing: -.01em; }
+    h1 b { color: var(--gold); font-weight: 700; }
+    .nose { display: inline-block; animation: wiggle 2.4s ease-in-out infinite; transform-origin: 50% 80%; }
+    @keyframes wiggle { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+    .tagline { margin: 4px auto 0; max-width: 46ch; font-size: clamp(17px, 1.8vw, 24px); color: var(--muted); line-height: 1.4; }
+    .tagline strong { color: var(--ink); }
+
+    .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(12px, 1.6vw, 20px); counter-reset: s; }
+    .step {
+      position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 24px;
+      padding: clamp(18px, 2vw, 26px) clamp(16px, 1.8vw, 22px) clamp(18px, 2vw, 24px);
+      display: grid; align-content: start; gap: 8px;
+      animation: pop .6s cubic-bezier(.2,.9,.3,1.4) both;
+    }
+    .step:nth-child(1) { --c: var(--pink);   animation-delay: .15s; }
+    .step:nth-child(2) { --c: var(--violet); animation-delay: .25s; }
+    .step:nth-child(3) { --c: var(--blue);   animation-delay: .35s; }
+    .step:nth-child(4) { --c: var(--teal);   animation-delay: .45s; }
+    .step::before {
+      counter-increment: s; content: counter(s);
+      position: absolute; top: -14px; left: 18px; width: 34px; height: 34px; border-radius: 50%;
+      display: grid; place-items: center; background: var(--c); color: #120a2a;
+      font: 700 18px var(--display); box-shadow: 0 6px 16px rgba(0,0,0,.3);
+    }
+    .emoji { font-size: clamp(36px, 3.6vw, 50px); line-height: 1; }
+    .step h2 { margin: 0; font: 600 clamp(20px, 2vw, 27px)/1.15 var(--display); color: var(--c); }
+    .step p { margin: 0; font-size: clamp(15px, 1.35vw, 18px); line-height: 1.4; color: var(--muted); }
+    .step p strong { color: var(--ink); }
+    .note {
+      margin-top: 4px; padding: 10px 12px; border-radius: 14px;
+      background: rgba(255,200,61,.14); border: 1px dashed rgba(255,200,61,.55);
+      font-size: clamp(13px, 1.15vw, 16px); line-height: 1.35; color: var(--muted);
+    }
+    .note strong { color: var(--gold); }
+
+    .bottom { display: grid; grid-template-columns: 1.15fr 1fr; gap: clamp(12px, 1.6vw, 20px); }
+    .box { border-radius: 24px; padding: clamp(18px, 2vw, 26px); border: 1px solid var(--line); background: var(--panel); }
+    .box h3 { margin: 0 0 12px; font: 600 clamp(19px, 1.8vw, 24px) var(--display); }
+    .points { display: grid; gap: 10px; }
+    .pt { display: flex; align-items: center; gap: 14px; font-size: clamp(16px, 1.45vw, 20px); line-height: 1.3; }
+    .badge {
+      flex: none; min-width: 74px; text-align: center; padding: 8px 12px; border-radius: 999px;
+      font: 700 clamp(18px, 1.7vw, 23px) var(--display); color: #120a2a;
+    }
+    .badge.gold { background: var(--gold); }
+    .badge.teal { background: var(--teal); }
+    .pt small { display: block; color: var(--muted); font-size: .82em; }
+
+    .tips { background: linear-gradient(140deg, rgba(255,200,61,.16), rgba(255,79,154,.12)); border-color: rgba(255,200,61,.35); }
+    .tips ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+    .tips li { display: flex; gap: 10px; font-size: clamp(15px, 1.35vw, 18px); line-height: 1.35; }
+    .tips li span:first-child { flex: none; }
+
+    footer { text-align: center; font: 600 clamp(17px, 1.8vw, 24px) var(--display); color: var(--gold); }
+    footer span { color: var(--muted); font: 600 .75em var(--body); display: block; margin-top: 4px; }
+
+    @media (max-width: 900px) {
+      .steps { grid-template-columns: repeat(2, 1fr); row-gap: 26px; }
+      .bottom { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) { .steps { grid-template-columns: 1fr; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <button type="button" class="close" id="close" aria-label="Close rules" title="Close (Esc)">✕</button>
+    <header>
+      <div class="eyebrow">How to play</div>
+      <h1>Family <b>Fibs</b> <span class="nose">🤥</span></h1>
+      <p class="tagline">Everyone makes up a fake answer to a real family question. <strong>Fool the others with your fib</strong>, and try to spot the truth yourself!</p>
+    </header>
+
+    <section class="steps">
+      <div class="step">
+        <div class="emoji">❓</div>
+        <h2>Read the question</h2>
+        <p>A real question about our family pops up on the big screen. Only the host knows the true answer.</p>
+      </div>
+      <div class="step">
+        <div class="emoji">✍️</div>
+        <h2>Write a fib</h2>
+        <p>On your phone, your team makes up a <strong>fake answer that sounds true</strong>. Make it believable!</p>
+        <div class="note">🎯 <strong>Wrote the real answer by accident?</strong> Lucky you: +5 points, and you sit out the vote.<br>👯 <strong>Same fib as another team?</strong> It shows up once, and you both get the points!</div>
+      </div>
+      <div class="step">
+        <div class="emoji">🕵️</div>
+        <h2>Find the truth</h2>
+        <p>All the fibs get mixed in with the real answer. <strong>Vote for the one you think is real</strong>. (You can't pick your own!)</p>
+      </div>
+      <div class="step">
+        <div class="emoji">🎉</div>
+        <h2>The big reveal</h2>
+        <p>See who wrote each fib and who fell for it. Then the real answer is revealed!</p>
+      </div>
+    </section>
+
+    <section class="bottom">
+      <div class="box">
+        <h3>🏆 How you score</h3>
+        <div class="points">
+          <div class="pt"><span class="badge gold">+10</span><div>for <strong>every team that falls for your fib</strong><small>This is where the big points are!</small></div></div>
+          <div class="pt"><span class="badge teal">+5</span><div>for <strong>picking the real answer</strong><small>Don't fall for anyone else's fib</small></div></div>
+        </div>
+      </div>
+      <div class="box tips">
+        <h3>💡 Fibbing tips</h3>
+        <ul>
+          <li><span>🎯</span><span>Match the style. If the answer is probably a name, write a name.</span></li>
+          <li><span>🤫</span><span>Keep a straight face. No giving away your fib!</span></li>
+          <li><span>😂</span><span>Funny is great, but believable wins points.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>The best liar wins... just this once! 😇<span>Grab a phone, join with the game code, and pick your team icon.</span></footer>
+  </main>
+  <script>
+    // Inside the host screen (an iframe), ask the host page to hide the rules; opened on its own, go back.
+    function closeRules() {
+      if (window.parent !== window) window.parent.postMessage("fibs:close-rules", "*");
+      else if (history.length > 1) history.back();
+      else window.close();
+    }
+    document.getElementById("close").addEventListener("click", closeRules);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeRules(); });
+  </script>
+</body>
+</html>
