@@ -13,7 +13,7 @@ A family bluffing game for the party: teams write fake answers to questions abou
 
 **Same answers:** a team that types the real answer gets the 5 truth points right away, can't change its answer, and skips voting (its answer is never shown as a choice). Fibs that match another team's (ignoring capitals and punctuation) show as one choice, and every team that wrote it gets the 10 points when someone picks it.
 
-**House fibs:** each question line can carry the host's own fakes: `question | real answer | fake | fake | fake` (or tab-separated columns from a spreadsheet). Number answers ("4", "4 bones", "1998") with no fakes typed get 3 nearby numbers filled in automatically. During voting, all of them are mixed in with the teams' fibs. Picking one scores nothing, and the reveal marks it "🏠 House fib".
+**House fibs:** each question line can carry the host's own fakes: `question | real answer | fake | fake | fake` (or tab-separated columns from a spreadsheet). Number answers ("4", "4 bones", "1998") with no fakes typed get 3 nearby numbers filled in automatically. During voting, just enough of them are mixed in that every voting team sees at least 4 choices (a team never sees its own fib), in the order the host typed them. Picking one scores nothing, and the reveal marks it "🏠 House fib".
 
 At the end, two awards (Truth Detective: most truths picked · Fib of the Night: most fibs picked by others) and a podium.
 
